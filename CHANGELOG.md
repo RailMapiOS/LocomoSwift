@@ -3,7 +3,7 @@
 This project follows [Semantic Versioning](https://semver.org).
 Earlier versions are described on the [releases page](https://github.com/RailMapiOS/LocomoSwift/releases).
 
-## Unreleased
+## 2.1.0 — 2026-12-27
 
 ### Added
 

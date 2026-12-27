@@ -12,7 +12,7 @@ Add LocomoSwift to your `Package.swift` dependencies:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.1.0")
 ]
 ```
 
