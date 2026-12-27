@@ -171,9 +171,9 @@ public struct Stop: Hashable, Identifiable, Sendable {
         case .latitude, .longitude:
           try field.assignOptionalDoubleTo(&self, for: header)
         case .locationType:
-          break
+          self.locationType = Stop.stopLocationTypeFrom(string: field.trimmingCharacters(in: .whitespaces))
         case .accessibility:
-          break
+          self.accessibility = Stop.accessibilityFrom(string: field.trimmingCharacters(in: .whitespaces))
                 case .nonstandard:
                     continue
         }
@@ -211,7 +211,7 @@ extension Stop: Equatable {
       lhs.code == rhs.code &&
       lhs.name == rhs.name &&
       lhs.details == rhs.details &&
-      lhs.latitude == rhs.longitude &&
+      lhs.latitude == rhs.latitude &&
       lhs.longitude == rhs.longitude &&
       lhs.zoneID == rhs.zoneID &&
       lhs.url == rhs.url &&

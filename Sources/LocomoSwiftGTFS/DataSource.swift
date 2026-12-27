@@ -346,12 +346,12 @@ extension DataSource {
     public static let tamMontpellier = DataSource(
         identifier: "tam-montpellier",
         displayName: "TaM Montpellier",
-        staticFeedURL: URL(string: "https://data.montpellier3m.fr/GTFS/TAM_MMM_GTFS.zip"),
+        staticFeedURL: URL(string: "https://gtfsproxy.e-tam.fr/COMMON/GTFS.zip"),
         staticRefreshInterval: 604_800, // 7 days
         realtimeFeeds: [
-            .tripUpdates: URL(string: "https://data.montpellier3m.fr/GTFS/Suburbain/TripUpdate.pb")!,
-            .vehiclePositions: URL(string: "https://data.montpellier3m.fr/GTFS/Suburbain/VehiclePosition.pb")!,
-            .serviceAlerts: URL(string: "https://data.montpellier3m.fr/GTFS/Urbain/Alert.pb")!,
+            .tripUpdates: URL(string: "https://gtfsproxy.e-tam.fr/COMMON/TripUpdate.pb")!,
+            .vehiclePositions: URL(string: "https://gtfsproxy.e-tam.fr/COMMON/VehiclePosition.pb")!,
+            .serviceAlerts: URL(string: "https://gtfsproxy.e-tam.fr/COMMON/Alert.pb")!,
         ],
         realtimeCacheTTL: 60
     )

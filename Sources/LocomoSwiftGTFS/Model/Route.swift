@@ -118,7 +118,15 @@ public struct Route: Hashable, Identifiable, Sendable {
   public var name: String?
   public var shortName: String?
   public var details: String?
+  /// The basic GTFS route type.
+  ///
+  /// Extended route types (100–1799) are mapped to the closest basic type, or
+  /// to `.bus` when there is none (air, taxi…). See ``rawType`` for the
+  /// original code.
   public var type: RouteType = .bus
+  /// The `route_type` code exactly as published, such as `109` for a suburban
+  /// railway. `nil` for routes that were not parsed from a feed.
+  public var rawType: UInt?
   public var url: URL?
   public var color: LSColor?
   public var textColor: LSColor?
@@ -183,7 +191,13 @@ public struct Route: Hashable, Identifiable, Sendable {
         case .color, .textColor:
           try field.assignOptionalLSColorTo(&self, for: header)
         case .type:
-          try field.assignRouteTypeTo(&self, for: header)
+          let code = field.trimmingCharacters(in: .whitespaces)
+          self.rawType = UInt(code)
+          if let rawType, (100..<1800).contains(rawType) {
+            self.type = Route.routeTypeFrom(string: code) ?? .bus
+          } else {
+            try field.assignRouteTypeTo(&self, for: header)
+          }
         case .pickupPolicy, .dropOffPolicy:
           try field.assignOptionalPickupDropOffPolicyTo(&self, for: header)
                 case .nonstandard:
@@ -195,11 +209,24 @@ public struct Route: Hashable, Identifiable, Sendable {
     }
   }
 
+  /// Returns the basic route type for a GTFS `route_type` code, mapping
+  /// extended route types to their closest basic type.
+  ///
+  /// Returns `nil` for unknown codes and for extended types without a basic
+  /// equivalent, such as air (1100) or taxi (1500).
   public static func routeTypeFrom(string: String) -> RouteType? {
-    if let rawValue = UInt(string) {
-      return RouteType(rawValue: rawValue)
-    } else {
-      return nil
+    guard let rawValue = UInt(string) else { return nil }
+    switch rawValue {
+    case 100..<200, 300..<400: return .rail
+    case 200..<300, 700..<800: return .bus
+    case 405: return .monorail
+    case 400..<700: return .subway
+    case 800..<900: return .trolleybus
+    case 900..<1000: return .tram
+    case 1000..<1100, 1200..<1300: return .ferry
+    case 1300..<1400: return .aerial
+    case 1400..<1500: return .funicular
+    default: return RouteType(rawValue: rawValue)
     }
   }
 

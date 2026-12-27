@@ -62,7 +62,7 @@ public struct CalendarDate: Hashable, Identifiable, Sendable {
             case .serviceID:
                 self.serviceID = field
             case .date:
-                if let parsedDate = CalendarDate.dateFormatter.date(from: field) {
+                if let parsedDate = GTFSDateParsing.date(field) {
                     self.date = parsedDate
                 } else {
                     throw LSError.invalidFieldType
@@ -74,13 +74,6 @@ public struct CalendarDate: Hashable, Identifiable, Sendable {
             }
         }
     }
-    
-    /// Date formatter for `date` fields.
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyyMMdd"
-        return formatter
-    }()
 }
 
 // MARK: - CalendarDates

@@ -215,7 +215,7 @@ Authentication is applied automatically to all requests (static downloads and re
 | Trips | `trips.txt` | ✅ |
 | Stop Times | `stop_times.txt` | ✅ |
 | Calendar Dates | `calendar_dates.txt` | ✅ |
-| Calendar | `calendar.txt` | ❌ |
+| Calendar | `calendar.txt` | ✅ |
 | Fare Attributes | `fare_attributes.txt` | ❌ |
 | Fare Rules | `fare_rules.txt` | ❌ |
 | Shapes | `shapes.txt` | ✅ |

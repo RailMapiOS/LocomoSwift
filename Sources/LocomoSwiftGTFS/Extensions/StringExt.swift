@@ -34,34 +34,38 @@ extension Substring {
    - Tag: Substring-nextField
    */
   mutating func nextField() throws -> String {
-        
-        guard !self.isEmpty else { return "" }
-        
-        switch self[startIndex] {
-    case "\"":
-      removeFirst()
-      guard let nextQuote = firstIndex(of: "\"") else {
+    let quote = UInt8(ascii: "\""), comma = UInt8(ascii: ",")
+
+    guard utf8.first == quote else {
+      guard let nextComma = utf8.firstIndex(of: comma) else {
+        defer { self = self[endIndex...] }
+        return String(self)
+      }
+      defer { self = self[utf8.index(after: nextComma)...] }
+      return String(self[..<nextComma])
+    }
+
+    var field = ""
+    var start = utf8.index(after: startIndex)
+    while true {
+      guard let nextQuote = self[start...].utf8.firstIndex(of: quote) else {
         throw LSError.quoteExpected
       }
-      let field = prefix(upTo: nextQuote)
-      self = self[index(after: nextQuote)...]
-      if !isEmpty {
-        let comma = removeFirst()
-        if comma != "," { throw LSError.commaExpected }
+      field += self[start..<nextQuote]
+      let next = utf8.index(after: nextQuote)
+      if next == endIndex {
+        self = self[next...]
+        return field
       }
-      return String(field)
-        case ",":
-            removeFirst()
-            return String("")
-    default:
-      if let nextComma = firstIndex(of: ",") {
-        let field = prefix(upTo: nextComma)
-          self = self[index(after: nextComma)...]
-          return String(field)
-      } else {
-          let field = self
-          removeAll()
-          return String(field)
+      switch utf8[next] {
+      case quote: // A doubled quote is an escaped literal quote.
+        field += "\""
+        start = utf8.index(after: next)
+      case comma:
+        self = self[utf8.index(after: next)...]
+        return field
+      default:
+        throw LSError.commaExpected
       }
     }
   }
@@ -96,7 +100,7 @@ extension String {
             // In the case that the record ends with a comma, then there is
             // an extra field that was not detected by `nextField` and we
             // add it as an empty string
-            if self.last == "," {
+            if self.utf8.last == UInt8(ascii: ",") {
                 result.append("")
             }
             
@@ -140,19 +144,49 @@ extension String {
    
    `splitRecords()` scans `self` for GTFS records and returns them as an array
    of `Substring`s. GTFS records must be delimited by a line feed, carriage
-     return, or a carriage return followed by line feed. Each GTFS record should
-     then be processed to extract the GTFS fields contained within it.
+     return, or a carriage return followed by line feed. Delimiters inside a
+     quoted field are part of that field, and a leading UTF-8 byte order mark
+     is skipped. Each GTFS record should then be processed to extract the GTFS fields contained within it.
    - Returns: An array of `Substring`s containing all GTFS records found
      within `self`.
    - Tag: String-splitRecords
    */
   func splitRecords() -> [Substring] {
-    return self.split(whereSeparator: { char in
-      switch char {
-      case "\r", "\n", "\r\n": return true
-      default: return false
+    let quote = UInt8(ascii: "\""), comma = UInt8(ascii: ",")
+    let lineFeed = UInt8(ascii: "\n"), carriageReturn = UInt8(ascii: "\r")
+
+    var records: [Substring] = []
+    var index = utf8.startIndex
+    if utf8.starts(with: [0xEF, 0xBB, 0xBF]) { // UTF-8 byte order mark
+      index = utf8.index(index, offsetBy: 3)
+    }
+    var recordStart = index
+    var atFieldStart = true
+    var inQuotes = false
+
+    while index < utf8.endIndex {
+      let byte = utf8[index]
+      let next = utf8.index(after: index)
+      if inQuotes {
+        if byte == quote {
+          if next < utf8.endIndex, utf8[next] == quote { // Escaped quote
+            index = utf8.index(after: next)
+            continue
+          }
+          inQuotes = false
+        }
+      } else if byte == lineFeed || byte == carriageReturn {
+        if recordStart < index { records.append(self[recordStart..<index]) }
+        recordStart = next
+        atFieldStart = true
+      } else {
+        inQuotes = byte == quote && atFieldStart
+        atFieldStart = byte == comma
       }
-    })
+      index = next
+    }
+    if recordStart < index { records.append(self[recordStart..<index]) }
+    return records
   }
 
   /**

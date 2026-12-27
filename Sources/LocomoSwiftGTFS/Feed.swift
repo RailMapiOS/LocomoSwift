@@ -105,6 +105,9 @@ public struct Feed: Identifiable, Sendable {
     public var stopTimes: StopTimes?
     /// Calendar dates associated with the feed.
     public var calendarDates: CalendarDates?
+    /// Weekly service patterns from `calendar.txt`. A feed defines its services
+    /// here, in ``calendarDates``, or in both.
+    public var serviceCalendars: ServiceCalendars?
     /// Shapes associated with the feed (optional in GTFS).
     public var shapes: Shapes?
 
@@ -159,6 +162,7 @@ public struct Feed: Identifiable, Sendable {
         let tripsFileURL = directoryURL.appendingPathComponent("trips.txt")
         let stopTimesFileURL = directoryURL.appendingPathComponent("stop_times.txt")
         let calendarDatesFileURL = directoryURL.appendingPathComponent("calendar_dates.txt")
+        let calendarFileURL = directoryURL.appendingPathComponent("calendar.txt")
         let shapesFileURL = directoryURL.appendingPathComponent("shapes.txt")
 
         // Phase A: Parse agencies first (needed for timezone)
@@ -172,7 +176,15 @@ public struct Feed: Identifiable, Sendable {
         self.stops = try Stops(from: stopsFileURL)
         self.trips = try Trips(from: tripsFileURL)
         self.stopTimes = try StopTimes(from: stopTimesFileURL, timeZone: agencyTimeZone)
-        self.calendarDates = try CalendarDates(from: calendarDatesFileURL)
+
+        // Either calendar file may be omitted, but not both.
+        let hasCalendar = FileManager.default.fileExists(atPath: calendarFileURL.path)
+        if hasCalendar {
+            self.serviceCalendars = try ServiceCalendars(from: calendarFileURL)
+        }
+        if !hasCalendar || FileManager.default.fileExists(atPath: calendarDatesFileURL.path) {
+            self.calendarDates = try CalendarDates(from: calendarDatesFileURL)
+        }
 
         // shapes.txt is optional in GTFS
         if FileManager.default.fileExists(atPath: shapesFileURL.path) {
@@ -223,7 +235,7 @@ public struct Feed: Identifiable, Sendable {
             throw LSError.extractionFailed
         }
 
-        let gtfsFileNames = ["agency.txt", "routes.txt", "stops.txt", "trips.txt", "stop_times.txt", "calendar_dates.txt", "shapes.txt"]
+        let gtfsFileNames = ["agency.txt", "routes.txt", "stops.txt", "trips.txt", "stop_times.txt", "calendar.txt", "calendar_dates.txt", "shapes.txt"]
         var fileContents: [String: String] = [:]
 
         for fileName in gtfsFileNames {
@@ -254,6 +266,7 @@ public struct Feed: Identifiable, Sendable {
         let stopsContent = fileContents["stops.txt"]
         let tripsContent = fileContents["trips.txt"]
         let stopTimesContent = fileContents["stop_times.txt"]
+        let calendarContent = fileContents["calendar.txt"]
         let calendarDatesContent = fileContents["calendar_dates.txt"]
         let shapesContent = fileContents["shapes.txt"]
         let tz = agencyTimeZone
@@ -278,6 +291,11 @@ public struct Feed: Identifiable, Sendable {
             return try StopTimes(from: content, timeZone: tz)
         }()
 
+        async let serviceCalendarsParsing: ServiceCalendars? = {
+            guard let content = calendarContent else { return nil }
+            return try ServiceCalendars(from: content)
+        }()
+
         async let calendarDatesParsing: CalendarDates? = {
             guard let content = calendarDatesContent else { return nil }
             return try CalendarDates(from: content)
@@ -292,6 +310,7 @@ public struct Feed: Identifiable, Sendable {
         self.stops = try await stopsParsing
         self.trips = try await tripsParsing
         self.stopTimes = try await stopTimesParsing
+        self.serviceCalendars = try await serviceCalendarsParsing
         self.calendarDates = try await calendarDatesParsing
         self.shapes = try await shapesParsing
     }
@@ -306,7 +325,7 @@ public struct Feed: Identifiable, Sendable {
         return nil
     }
 
-    public init(agencices: Agencies? = nil, routes: Routes? = nil, stops: Stops? = nil, trips: Trips? = nil, stopTimes: StopTimes? = nil, calendarDates: CalendarDates? = nil, shapes: Shapes? = nil) throws {
+    public init(agencices: Agencies? = nil, routes: Routes? = nil, stops: Stops? = nil, trips: Trips? = nil, stopTimes: StopTimes? = nil, calendarDates: CalendarDates? = nil, shapes: Shapes? = nil, serviceCalendars: ServiceCalendars? = nil) throws {
         self.agencies = agencices
         self.routes = routes
         self.stops = stops
@@ -314,5 +333,6 @@ public struct Feed: Identifiable, Sendable {
         self.stopTimes = stopTimes
         self.calendarDates = calendarDates
         self.shapes = shapes
+        self.serviceCalendars = serviceCalendars
     }
 }
