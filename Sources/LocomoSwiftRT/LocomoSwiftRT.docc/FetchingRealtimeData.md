@@ -4,7 +4,7 @@ Use ``RealtimeManager`` to fetch, decode, and cache GTFS Realtime feeds — trip
 
 ## Overview
 
-GTFS Realtime feeds are delivered as Protocol Buffer (protobuf) messages. ``RealtimeManager`` handles downloading, deserializing, and caching them so you can consume idiomatic Swift values directly. Caching is keyed by `(DataSource.identifier, RealtimeFeedType)` and respects each source's ``DataSource/realtimeCacheTTL``.
+GTFS Realtime feeds are delivered as Protocol Buffer (protobuf) messages. ``RealtimeManager`` handles downloading, deserializing, and caching them so you can consume idiomatic Swift values directly. Caching is keyed by `(DataSource.identifier, RealtimeFeedType)` and respects each source's `DataSource.realtimeCacheTTL`.
 
 ## Creating a Manager
 
@@ -118,7 +118,7 @@ for position in positions {
 }
 ```
 
-> Note: not every data source provides vehicle positions. Inspect ``DataSource/availableRealtimeFeedTypes`` first.
+> Note: not every data source provides vehicle positions. Inspect `DataSource.availableRealtimeFeedTypes` first.
 
 ### Multi-Carriage Trains
 
@@ -196,7 +196,7 @@ let voiceText = alert.ttsHeaderText?.text(for: .current)
 
 ## Authentication
 
-Inject your API key once at the ``DataSource`` level — both static feed downloads and realtime fetches will pick it up automatically:
+Inject your API key once at the `DataSource` level — both static feed downloads and realtime fetches will pick it up automatically:
 
 ```swift
 let mySBB = DataSource.sbb.withAuthentication(
@@ -236,7 +236,7 @@ let manager = RealtimeManager(decoder: FixturePlayback(canned: myFixtureFeed))
 
 ## Error Handling
 
-All fetch methods throw ``RealtimeError``:
+All fetch methods throw `RealtimeError`:
 
 ```swift
 do {
@@ -252,4 +252,4 @@ do {
 
 ## Custom Data Sources
 
-See <doc:DataSourceConfiguration> in the **LocomoSwiftGTFS** catalogue for creating custom ``DataSource`` instances.
+See *Configuring Data Sources* in the **LocomoSwiftGTFS** catalogue for creating custom `DataSource` instances.

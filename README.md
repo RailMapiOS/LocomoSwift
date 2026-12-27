@@ -2,18 +2,32 @@
 
 <img src="https://github.com/user-attachments/assets/4a4a8f7a-360f-4b5d-ac4b-c3e9c54cae7d" alt="LocomoSwift Logo" width="150" align="right">
 
-![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange)
-![Platforms](https://img.shields.io/badge/Platforms-iOS%2015%20|%20macOS%2012%20|%20tvOS%2015%20|%20watchOS%208%20|%20Linux-blue)
-![SPM](https://img.shields.io/badge/SPM-compatible-green)
-![License](https://img.shields.io/badge/License-MIT-lightgrey)
+[![Swift versions](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FRailMapiOS%2FLocomoSwift%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/RailMapiOS/LocomoSwift)
+[![Platforms](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FRailMapiOS%2FLocomoSwift%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/RailMapiOS/LocomoSwift)
+[![Tests](https://github.com/RailMapiOS/LocomoSwift/actions/workflows/swift-tests.yaml/badge.svg)](https://github.com/RailMapiOS/LocomoSwift/actions/workflows/swift-tests.yaml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
 
-A Swift package for parsing **GTFS Static** feeds and consuming **GTFS Realtime** data, with built-in presets for European transit networks and easy extensibility for any provider worldwide.
+LocomoSwift is a Swift package that reads public transit data: it parses **GTFS Static** (GTFS Schedule) feeds and decodes **GTFS Realtime** trip updates, vehicle positions, and service alerts. It runs on iOS, macOS, tvOS, watchOS, visionOS, and Linux.
+
+It works with any GTFS provider and includes presets for SNCF, Breizhgo, TaM Montpellier, and SBB.
+
+```swift
+import LocomoSwift
+
+let feed = try await Feed(from: .sncfTER)
+let updates = try await RealtimeManager().fetchTripUpdates(from: .sncfTER)
+
+print("\(feed.stops?.stops.count ?? 0) stops, \(updates.count) live trips")
+```
+
+**Contents:** [Features](#features) · [Installation](#installation) · [Quick Start](#quick-start) · [Recipe: live delays at a station](#recipe-live-delays-at-a-station) · [GTFS support](#gtfs-data-support) · [Presets](#datasource-presets) · [Comparison](#how-it-compares) · [FAQ](#faq) · [Documentation](#documentation)
 
 ## Features
 
-- **GTFS Static** — Parse ZIP or folder-based feeds: agencies, routes, stops, trips, stop times, calendar dates, shapes
-- **GTFS Realtime — full v2.0 schema** — Trip updates with stop time properties, vehicle positions with congestion / occupancy / multi-carriage details, service alerts with severity and translated text/images, and realtime shapes
-- **Cross-platform** — Compiles on iOS / macOS / tvOS / watchOS **and Linux** (server-side Swift, Vapor, Docker on x86_64 and ARM64)
+- **GTFS Static** — Parse ZIP or folder-based feeds: agencies, routes, stops, trips, stop times, calendars, calendar dates, shapes
+- **GTFS Realtime v2.0** — Trip updates with stop time properties, vehicle positions with congestion / occupancy / multi-carriage details, service alerts with severity and translated text/images, and realtime shapes
+- **Fast** — 745,000 stop times (TaM Montpellier) download and load in about 2 seconds on an Apple silicon Mac, release build
+- **Cross-platform** — Compiles on iOS / macOS / tvOS / watchOS / visionOS **and Linux** (server-side Swift, Vapor, Docker on x86_64 and ARM64)
 - **DataSource presets** — Pre-configured sources for SNCF, SBB, TaM Montpellier, and more
 - **Custom DataSources** — Inject your own endpoints for any transit provider
 - **API key support** — Built-in authentication via query parameters or HTTP headers
@@ -62,7 +76,7 @@ let feed = try await Feed(from: .sncfTER)
 
 // From a custom URL
 let url = URL(string: "https://example.com/gtfs.zip")!
-let feed = try await Feed(contentsOfURL: url)
+let otherFeed = try await Feed(contentsOfURL: url)
 
 // Access transit data
 feed.agencies?.forEach { print($0.name) }
@@ -87,7 +101,7 @@ S2,Bravo,48.8606,2.3376
 let stops = try Stops(from: csv)
 ```
 
-The same pattern works for `Agencies`, `Routes`, `Trips`, `StopTimes` (also takes a `timeZone:`), `CalendarDates`, and `Shapes`.
+The same pattern works for `Agencies`, `Routes`, `Trips`, `StopTimes` (also takes a `timeZone:`), `ServiceCalendars`, `CalendarDates`, and `Shapes`.
 
 ### Fetch GTFS Realtime Data
 
@@ -132,6 +146,29 @@ print("\(feed.serviceAlerts.count) alerts")
 print("\(feed.shapes.count) realtime shapes")
 if feed.header.incrementality == .differential {
     print("Deleted entities: \(feed.deletedEntityIDs)")
+}
+```
+
+### Recipe: Live Delays at a Station
+
+Join the static feed to realtime updates by trip ID to list the delayed trains at a station:
+
+```swift
+import LocomoSwift
+
+let feed = try await Feed(from: .sncfTER)
+let updates = try await RealtimeManager().fetchTripUpdates(from: .sncfTER)
+
+let stopIDs = Set(feed.stops?.filter { $0.name == "Rennes" }.map(\.stopID) ?? [])
+let trips = Dictionary(feed.trips?.map { ($0.tripID, $0) } ?? [], uniquingKeysWith: { first, _ in first })
+
+for update in updates {
+    guard let tripID = update.trip.tripID, let trip = trips[tripID] else { continue }
+    for stop in update.stopTimeUpdates {
+        guard let stopID = stop.stopID, stopIDs.contains(stopID),
+              let delay = stop.departureDelay ?? stop.arrivalDelay, delay > 0 else { continue }
+        print("Train \(trip.headSign ?? tripID): +\(delay / 60) min")
+    }
 }
 ```
 
@@ -225,7 +262,7 @@ Authentication is applied automatically to all requests (static downloads and re
 
 ## GTFS Realtime Support
 
-The full GTFS-RT v2.0 schema is exposed as Swift types.
+GTFS-RT v2.0 is exposed as Swift types, except the experimental `stop` and `tripModifications` entities.
 
 ### Top-level entities
 
@@ -280,46 +317,61 @@ The full GTFS-RT v2.0 schema is exposed as Swift types.
 | `.tamMontpellier` | `tam-montpellier` | ✅ | All three | ❌ | 7 days | 60s |
 | `.sbb` | `sbb` | ✅ | Trip Updates, Alerts | ✅ API key | ~6 months | 30s |
 
+> **Note:** SNCF publishes TER, TGV, and Intercités in one feed, so the three `.sncf…` presets load the same data. Filter by route or agency to separate them.
+
 > **Note:** The SBB preset ships without an API key. Register at [opentransportdata.swiss](https://opentransportdata.swiss) to obtain one, then use `.sbb.withAuthentication(...)`.
+
+## How It Compares
+
+Swift packages that read GTFS, as of December 2026:
+
+| | LocomoSwift | [Transit](https://github.com/richwolf/transit) | [GTFS](https://github.com/emma-k-alexandra/GTFS) |
+|---|:---:|:---:|:---:|
+| GTFS Static | ✅ | ✅ | ✅ |
+| GTFS Realtime | ✅ Swift types | ❌ | ✅ generated protobuf types |
+| Downloads feeds | ✅ | ❌ | ❌ |
+| Provider presets | ✅ | ❌ | ❌ |
+| Last code change | 2026 | 2022 | 2021 |
+
+Choose another tool if you need trip planning (LocomoSwift does no routing), fares, or a database-backed store: feeds are held in memory.
+
+## FAQ
+
+**How do I parse a GTFS feed in Swift?**
+Call `try await Feed(contentsOfURL: url)` with a ZIP URL, a local ZIP, or a folder of GTFS text files.
+
+**How do I read GTFS Realtime in Swift?**
+Describe the endpoints in a `DataSource`, then call `fetchTripUpdates(from:)`, `fetchVehiclePositions(from:)`, or `fetchServiceAlerts(from:)` on a `RealtimeManager`. Protobuf decoding and caching are handled for you.
+
+**How do I get SNCF train data in Swift?**
+Use the `.sncfTER` preset. It needs no API key.
+
+**Does it work on a server?**
+Yes. CI runs the tests on Linux x86_64 and ARM64, so it can be used from Vapor or any server-side Swift app.
+
+**Why is a stop time dated 2000-01-01?**
+GTFS times belong to a service day, not a calendar date. `StopTime.arrival` and `.departure` use 2000-01-01 as a reference day, and times past midnight such as `25:30:00` fall on 2000-01-02.
+
+**Are realtime delays merged into the static feed?**
+Not yet: `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. Join on the trip ID, as in the [recipe](#recipe-live-delays-at-a-station).
+
+**Which days does a trip run?**
+Look up its `serviceID` in `feed.serviceCalendars` (weekly pattern) and `feed.calendarDates` (added and removed dates). There is no combined query yet.
 
 ## Documentation
 
 LocomoSwift ships with a full **DocC** catalogue for both modules:
 
-- [`LocomoSwiftGTFS`](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc) — Getting Started, DataSource configuration, working with Shapes
-- [`LocomoSwiftRT`](Sources/LocomoSwiftRT/LocomoSwiftRT.docc) — Fetching realtime data
+- [`LocomoSwiftGTFS`](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc) — [Getting Started](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md), [Configuring Data Sources](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md), [Working with Shapes](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md)
+- [`LocomoSwiftRT`](Sources/LocomoSwiftRT/LocomoSwiftRT.docc) — [Fetching Realtime Data](Sources/LocomoSwiftRT/LocomoSwiftRT.docc/FetchingRealtimeData.md)
 
-The doc is hosted on [Swift Package Index](https://swiftpackageindex.com/RailMapiOS/LocomoSwift/documentation) and rebuilt automatically on every release.
+API documentation is built for each release by the [Swift Package Index](https://swiftpackageindex.com/RailMapiOS/LocomoSwift). Changes are listed in the [changelog](CHANGELOG.md), and [llms.txt](llms.txt) summarises the package for AI assistants.
 
 To preview locally, open the package in Xcode and choose **Product > Build Documentation** (⌃⇧⌘D).
 
 ## Contributing
 
-Contributions are welcome! Feel free to open issues or submit pull requests.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### Adding a new DataSource preset
-
-To add a preset for a new transit provider, add a `static let` to the `DataSource` extension in `DataSource.swift`:
-
-```swift
-extension DataSource {
-    public static let myProvider = DataSource(
-        identifier: "my-provider",
-        displayName: "My Transit Provider",
-        authentication: .queryParam(name: "key", value: "DEFAULT_OR_EMPTY"),
-        staticFeedURL: URL(string: "https://..."),
-        realtimeFeeds: [
-            .tripUpdates: URL(string: "https://...")!,
-        ]
-    )
-}
-```
+Contributions are welcome, and adding your local network as a preset is a good first one. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Acknowledgments
 

@@ -7,7 +7,7 @@ Parse GTFS Static feeds from ZIP archives or local directories, and configure tr
 **LocomoSwiftGTFS** provides everything you need to load and work with GTFS Static data:
 
 - Download and extract GTFS ZIP feeds from remote URLs
-- Parse standard GTFS files (`agency.txt`, `routes.txt`, `stops.txt`, `trips.txt`, `stop_times.txt`, `calendar_dates.txt`, `shapes.txt`)
+- Parse standard GTFS files (`agency.txt`, `routes.txt`, `stops.txt`, `trips.txt`, `stop_times.txt`, `calendar.txt`, `calendar_dates.txt`, `shapes.txt`)
 - Configure data sources with ``DataSource`` presets or custom endpoints
 - Authenticate with API keys via query parameters or HTTP headers
 - Manage static feed refresh intervals and realtime cache TTLs
@@ -35,7 +35,7 @@ let feed = try await Feed(from: sbb)
 
 - <doc:GettingStarted>
 - <doc:DataSourceConfiguration>
-- <doc:Shapes>
+- <doc:WorkingWithShapes>
 
 ### Loading Feeds
 
@@ -61,6 +61,8 @@ let feed = try await Feed(from: sbb)
 - ``Trips``
 - ``StopTime``
 - ``StopTimes``
+- ``ServiceCalendar``
+- ``ServiceCalendars``
 - ``CalendarDate``
 - ``CalendarDates``
 - ``ShapePoint``

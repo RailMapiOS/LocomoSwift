@@ -4,3 +4,7 @@ builder:
     - documentation_targets:
         - LocomoSwiftGTFS
         - LocomoSwiftRT
+      # Swift Package Index refuses archives over 10 MB. Without this flag, the
+      # members inherited from Sequence and Collection push ours to 15 MB.
+      custom_documentation_parameters:
+        - --experimental-skip-synthesized-symbols
