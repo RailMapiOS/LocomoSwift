@@ -8,7 +8,7 @@ The ``DataSource`` struct is the central configuration type in LocomoSwift. It h
 
 ## Using Presets
 
-LocomoSwift ships with presets for common European transit networks:
+LocomoSwift ships with presets for transit networks in Europe, the United States, and Australia:
 
 ```swift
 // SNCF TER — Regional Express Trains
@@ -20,7 +20,9 @@ let feed = try await Feed(from: .sncfTER)
 let feed = try await Feed(from: .tamMontpellier)
 ```
 
-Available presets: `.sncfTER`, `.sncfTGV`, `.sncfIntercites`, `.breizhgoTER`, `.tamMontpellier`, `.sbb`.
+Available presets: `.sncfTER`, `.sncfTGV`, `.sncfIntercites`, `.breizhgoTER`, `.tamMontpellier`, `.sbb`, `.trenitaliaFrance`, `.eurostar`, `.flixbus`, `.idfMobilites`, `.starRennes`, `.naolibNantes`, `.tisseoToulouse`, `.ileviaLille`, `.lignesAzurNice`, `.bibusBrest`, `.ctsStrasbourg`, `.renfe`, `.renfeCercanias`, `.cpPortugal`, `.carrisMetropolitana`, `.romaMobilita`, `.pidPrague`, `.vbbBerlin`, `.ovapiNetherlands`, `.enturNorway`, `.hslHelsinki`, `.mbtaBoston`, `.translinkQueensland`.
+
+The national and regional ones hold up to 20 million stop times: load them on a server rather than on a phone. The documentation of each preset gives its size when it is large.
 
 ## Creating a Custom DataSource
 
@@ -63,11 +65,11 @@ Appends a query parameter to every request URL:
 
 ```swift
 let source = DataSource(
-    identifier: "swiss-rt",
-    displayName: "Swiss Realtime",
+    identifier: "my-provider",
+    displayName: "My Provider",
     authentication: .queryParam(name: "api_key", value: "YOUR_KEY"),
     realtimeFeeds: [
-        .tripUpdates: URL(string: "https://api.opentransportdata.swiss/gtfsrt2020")!,
+        .tripUpdates: URL(string: "https://api.example.com/trip-updates.pb")!,
     ]
 )
 ```
@@ -93,7 +95,7 @@ Use ``DataSource/withAuthentication(_:)`` to add credentials to an existing pres
 
 ```swift
 let mySBB = DataSource.sbb.withAuthentication(
-    .queryParam(name: "api_key", value: "YOUR_KEY")
+    .header(name: "Authorization", value: "Bearer YOUR_KEY")
 )
 let updates = try await manager.fetchTripUpdates(from: mySBB)
 ```

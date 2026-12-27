@@ -23,10 +23,13 @@ let url = URL(string: "https://example.com/gtfs.zip")!
 let feed = try await Feed(contentsOfURL: url)
 
 // Load from a source that requires an API key
-let sbb = DataSource.sbb.withAuthentication(
-    .queryParam(name: "api_key", value: "YOUR_KEY")
+let source = DataSource(
+    identifier: "my-provider",
+    displayName: "My Provider",
+    authentication: .queryParam(name: "api_key", value: "YOUR_KEY"),
+    staticFeedURL: URL(string: "https://example.com/gtfs.zip")
 )
-let feed = try await Feed(from: sbb)
+let feed = try await Feed(from: source)
 ```
 
 ## Topics

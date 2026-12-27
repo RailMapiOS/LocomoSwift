@@ -108,4 +108,37 @@ struct DataSourceTests {
         #expect(source.staticFeedNeedsRefresh(since: Date(timeIntervalSinceNow: -7200)))
         #expect(!source.staticFeedNeedsRefresh(since: Date(timeIntervalSinceNow: -60)))
     }
+
+    private static let presets: [DataSource] = [
+        .sncfTER, .sncfTGV, .sncfIntercites, .breizhgoTER,
+        .tamMontpellier, .sbb, .trenitaliaFrance, .eurostar,
+        .flixbus, .idfMobilites, .starRennes, .naolibNantes,
+        .tisseoToulouse, .ileviaLille, .lignesAzurNice, .bibusBrest,
+        .ctsStrasbourg, .renfe, .renfeCercanias, .cpPortugal,
+        .carrisMetropolitana, .romaMobilita, .pidPrague, .vbbBerlin,
+        .ovapiNetherlands, .enturNorway, .hslHelsinki, .mbtaBoston,
+        .translinkQueensland,
+    ]
+
+    @Test("Every preset has a unique identifier, a name, and a static feed")
+    func presetsAreComplete() {
+        #expect(Set(Self.presets.map(\.identifier)).count == Self.presets.count)
+        for preset in Self.presets {
+            #expect(!preset.displayName.isEmpty)
+            #expect(preset.hasStaticFeed, "\(preset.identifier)")
+        }
+    }
+
+    @Test("Presets use HTTPS and carry no key")
+    func presetsAreSafe() {
+        for preset in Self.presets {
+            for url in [preset.staticFeedURL].compactMap({ $0 }) + Array(preset.realtimeFeeds.values) {
+                #expect(url.scheme == "https", "\(url)")
+                #expect(url.query == nil, "\(url)")
+            }
+            if case .none = preset.authentication {} else {
+                Issue.record("\(preset.identifier) carries authentication")
+            }
+        }
+    }
 }

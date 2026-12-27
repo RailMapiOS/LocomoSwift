@@ -200,7 +200,7 @@ Inject your API key once at the `DataSource` level — both static feed download
 
 ```swift
 let mySBB = DataSource.sbb.withAuthentication(
-    .queryParam(name: "api_key", value: "YOUR_KEY")
+    .header(name: "Authorization", value: "Bearer YOUR_KEY")
 )
 let updates = try await manager.fetchTripUpdates(from: mySBB)
 ```
@@ -211,7 +211,7 @@ let updates = try await manager.fetchTripUpdates(from: mySBB)
 
 - **SNCF (TER, TGV, Intercités)**: 120 seconds
 - **TaM Montpellier**: 60 seconds
-- **SBB**: 30 seconds
+- **Other presets**: 60 seconds
 - **Custom sources**: configurable via the `realtimeCacheTTL` parameter
 
 Force a fresh fetch by clearing the cache:
