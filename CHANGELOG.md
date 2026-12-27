@@ -3,6 +3,12 @@
 This project follows [Semantic Versioning](https://semver.org).
 Earlier versions are described on the [releases page](https://github.com/RailMapiOS/LocomoSwift/releases).
 
+## Unreleased
+
+### Fixed
+
+- A point of `shapes.txt` more than 10 km away from a line that is otherwise continuous is left out, and listed in `Feed.issues`. The Eurostar shape from Paris to Dortmund has one. In strict mode, loading fails on it.
+
 ## 2.0.0 — 2026-12-27
 
 The [migration guide](https://github.com/RailMapiOS/LocomoSwift/blob/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md) shows how to update your code.

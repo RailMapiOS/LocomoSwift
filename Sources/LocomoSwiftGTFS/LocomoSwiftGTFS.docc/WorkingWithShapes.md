@@ -13,6 +13,8 @@ LocomoSwift exposes two types:
 
 > Note: `shapes.txt` is **optional** in the GTFS spec. Feeds without it still load; ``Feed/shapes`` is simply empty.
 
+> Note: Some feeds have a point far away from the rest of its shape. It is left out, and listed in ``Feed/issues``.
+
 ## Loading Shapes
 
 Shapes are loaded automatically when present in a feed:
