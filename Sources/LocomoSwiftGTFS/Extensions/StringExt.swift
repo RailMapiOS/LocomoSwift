@@ -272,22 +272,6 @@ extension String {
     instance[keyPath: path] = self
   }
 
-  func assignUIntTo<InstanceType, FieldType>(
-        _ instance: inout InstanceType,
-        for field: FieldType)
-    throws where FieldType: KeyPathVending {
-    guard let path = field.path as? WritableKeyPath<InstanceType, UInt>
-        else {
-      throw LSAssignError.invalidPath
-    }
-        let trimmed = self.trimmingCharacters(in: .whitespaces)
-    guard let uInt = UInt(trimmed)
-        else {
-      throw LSAssignError.invalidValue
-    }
-    instance[keyPath: path] = uInt
-  }
-
   /**
    Set `self` as a value for an optional `UInt` field in `instance`.
    - Tag: String-assignOptionalUIntTo

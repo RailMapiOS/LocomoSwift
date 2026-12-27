@@ -16,17 +16,29 @@ enum GTFSDateParsing {
     /// Hours may exceed 23: GTFS writes a 1:30 AM stop belonging to the
     /// previous service day as `25:30:00`. Unpadded minutes and seconds are
     /// tolerated, as some producers omit the leading zero.
-    static func secondsSinceMidnight(_ string: String) -> Int? {
-        let parts = string.trimmingCharacters(in: .whitespaces)
-            .utf8.split(separator: UInt8(ascii: ":"), omittingEmptySubsequences: false)
-        guard parts.count == 3,
-              (1...3).contains(parts[0].count),
-              (1...2).contains(parts[1].count), (1...2).contains(parts[2].count),
-              let hours = unsignedInteger(parts[0]),
-              let minutes = unsignedInteger(parts[1]), minutes < 60,
-              let seconds = unsignedInteger(parts[2]), seconds < 60
-        else { return nil }
-        return hours * 3600 + minutes * 60 + seconds
+    static func secondsSinceMidnight(_ bytes: some Sequence<UInt8>) -> Int? {
+        var total = 0, value = 0, digits = 0, colons = 0
+        var hasEnded = false
+        for byte in bytes {
+            switch byte {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"):
+                digits += 1
+                guard !hasEnded, digits <= (colons == 0 ? 3 : 2) else { return nil }
+                value = value * 10 + Int(byte - UInt8(ascii: "0"))
+            case UInt8(ascii: ":"):
+                guard !hasEnded, digits > 0, colons < 2, colons == 0 || value < 60 else { return nil }
+                total = (total + value) * 60
+                colons += 1
+                value = 0
+                digits = 0
+            case UInt8(ascii: " "), UInt8(ascii: "\t"):
+                hasEnded = digits > 0 || colons > 0 // Leading spaces are skipped.
+            default:
+                return nil
+            }
+        }
+        guard colons == 2, digits > 0, value < 60 else { return nil }
+        return total + value
     }
 
     /// Midnight on 2000-01-01, the reference day used for ``StopTime`` dates.

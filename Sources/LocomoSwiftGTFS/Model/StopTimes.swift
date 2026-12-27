@@ -75,7 +75,7 @@ public enum StopTimeField: String, Hashable, KeyPathVending, Sendable {
 
 /// A representation of a single StopTime record.
 public struct StopTime: Hashable, Identifiable, Sendable {
-    public var id = UUID()
+    public var id: UUID
     public var tripID: LSID = ""
     /// Arrival time, expressed on the reference day 2000-01-01 in ``timeZone``.
     ///
@@ -112,6 +112,7 @@ public struct StopTime: Hashable, Identifiable, Sendable {
         timePointType: Int? = nil,
         timeZone: TimeZone? = TimeZone(secondsFromGMT: 0)!
     ) {
+        self.id = UUID()
         self.tripID = tripID
         self.arrival = arrival
         self.departure = departure
@@ -127,65 +128,9 @@ public struct StopTime: Hashable, Identifiable, Sendable {
         self.timeZone = timeZone!
     }
     
-    init(
-        from record: String,
-        using headers: [StopTimeField],
-        timeZone: TimeZone,
-        referenceMidnight: Date
-    ) throws {
+    fileprivate init(id: UUID, timeZone: TimeZone) {
+        self.id = id
         self.timeZone = timeZone
-
-        func date(from field: String) -> Date? {
-            GTFSDateParsing.secondsSinceMidnight(field).map {
-                referenceMidnight.addingTimeInterval(TimeInterval($0))
-            }
-        }
-
-        do {
-            let fields = try record.readRecord()
-            if fields.count != headers.count {
-                throw LSError.headerRecordMismatch
-            }
-            for (index, header) in headers.enumerated() {
-                let field = fields[index]
-                switch header {
-                case .tripID, .stopID:
-                    try field.assignStringTo(&self, for: header)
-                case .arrival:
-                    self.arrival = date(from: field)
-                case .departure:
-                    self.departure = date(from: field)
-                case .stopHeadingSign:
-                    try field.assignOptionalStringTo(&self, for: header)
-                case .stopSequenceNumber:
-                    try field.assignUIntTo(&self, for: header)
-                case .pickupType:
-                    if let pickupTypeValue = Int(field) {
-                        self.pickupType = pickupTypeValue
-                    }
-                case .dropOffType:
-                    if let dropOffTypeValue = Int(field) {
-                        self.dropOffType = dropOffTypeValue
-                    }
-                case .continuousPickup:
-                    if let continuousPickupValue = Int(field) {
-                        self.continuousPickup = continuousPickupValue
-                    }
-                case .continuousDropOff:
-                    if let continuousDropOffValue = Int(field) {
-                        self.continuousDropOff = continuousDropOffValue
-                    }
-                case .distanceTraveledForShape:
-                    self.distanceTraveledForShape = Double(field.trimmingCharacters(in: .whitespaces))
-                case .timePointType:
-                    self.timePointType = Int(field.trimmingCharacters(in: .whitespaces))
-                case .nonstandard:
-                    continue
-                }
-            }
-        } catch let error {
-            throw error
-        }
     }
 }
 
@@ -238,22 +183,57 @@ public struct StopTimes: Identifiable, Sendable {
     
     /// Initialize stop times dataset from a CSV string.
     public init(from content: String, timeZone: TimeZone) throws {
-        let records = content.splitRecords()
-
-        if records.count < 1 { return }
-        let headerRecord = String(records[0])
-        self.headerFields = try headerRecord.readHeader()
-
         guard let referenceMidnight = GTFSDateParsing.referenceMidnight(in: timeZone) else {
             throw LSError.invalidFieldType
         }
+        var content = content
+        try content.withUTF8 { bytes in
+            var reader = CSVByteReader(bytes)
+            guard let headers: [StopTimeField] = try reader.readHeader() else { return }
+            headerFields = headers
+            stopTimes.reserveCapacity(reader.estimatedRecordCount)
 
-        self.stopTimes.reserveCapacity(records.count - 1)
-        for stopTimeRecord in records[1 ..< records.count] {
-            let stopTime = try StopTime(from: String(stopTimeRecord),
-                                        using: headerFields, timeZone: timeZone,
-                                        referenceMidnight: referenceMidnight)
-            self.add(stopTime)
+            var identifiers = RowIdentifiers()
+            // Rows of a trip follow each other: share its ID between them.
+            var tripField: CSVByteReader.Field?
+            var tripID: LSID = ""
+
+            while reader.advanceToNextRecord() {
+                var stopTime = StopTime(id: identifiers.next(), timeZone: timeZone)
+                let values = reader
+                func date(_ field: CSVByteReader.Field) -> Date? {
+                    values.secondsSinceMidnight(field).map {
+                        referenceMidnight.addingTimeInterval(TimeInterval($0))
+                    }
+                }
+                try reader.readRecord(count: headers.count) { column, field in
+                    switch headers[column] {
+                    case .tripID:
+                        if tripField.map({ values.areEqual($0, field) }) != true {
+                            tripField = field
+                            tripID = values.string(field)
+                        }
+                        stopTime.tripID = tripID
+                    case .stopID: stopTime.stopID = values.string(field)
+                    case .arrival: stopTime.arrival = date(field)
+                    case .departure: stopTime.departure = date(field)
+                    case .stopSequenceNumber:
+                        guard let number = values.integer(field).flatMap(UInt.init(exactly:)) else {
+                            throw LSAssignError.invalidValue
+                        }
+                        stopTime.stopSequenceNumber = number
+                    case .stopHeadingSign: stopTime.stopHeadingSign = values.optionalString(field)
+                    case .pickupType: stopTime.pickupType = values.integer(field)
+                    case .dropOffType: stopTime.dropOffType = values.integer(field)
+                    case .continuousPickup: stopTime.continuousPickup = values.integer(field)
+                    case .continuousDropOff: stopTime.continuousDropOff = values.integer(field)
+                    case .distanceTraveledForShape: stopTime.distanceTraveledForShape = values.double(field)
+                    case .timePointType: stopTime.timePointType = values.integer(field)
+                    case .nonstandard: break
+                    }
+                }
+                stopTimes.append(stopTime)
+            }
         }
     }
 

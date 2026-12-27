@@ -54,7 +54,7 @@ public enum ShapeField: String, Hashable, KeyPathVending, Sendable {
 
 /// A representation of a single point in a GTFS shape.
 public struct ShapePoint: Hashable, Identifiable, Sendable {
-    public let id = UUID()
+    public let id: UUID
     public var shapeID: LSID = ""
     public var latitude: Double?
     public var longitude: Double?
@@ -69,6 +69,7 @@ public struct ShapePoint: Hashable, Identifiable, Sendable {
         sequence: UInt = 0,
         distanceTraveled: Double? = nil
     ) {
+        self.id = UUID()
         self.shapeID = shapeID
         self.latitude = latitude
         self.longitude = longitude
@@ -76,32 +77,8 @@ public struct ShapePoint: Hashable, Identifiable, Sendable {
         self.distanceTraveled = distanceTraveled
     }
 
-    init(from record: String, using headers: [ShapeField]) throws {
-        do {
-            let fields = try record.readRecord()
-            if fields.count != headers.count {
-                throw LSError.headerRecordMismatch
-            }
-            for (index, header) in headers.enumerated() {
-                let field = fields[index]
-                switch header {
-                case .shapeID:
-                    try field.assignStringTo(&self, for: header)
-                case .latitude, .longitude:
-                    try field.assignOptionalDoubleTo(&self, for: header)
-                case .sequence:
-                    try field.assignUIntTo(&self, for: header)
-                case .distanceTraveled:
-                    if let value = Double(field) {
-                        self.distanceTraveled = value
-                    }
-                case .nonstandard:
-                    continue
-                }
-            }
-        } catch let error {
-            throw error
-        }
+    fileprivate init(id: UUID) {
+        self.id = id
     }
 }
 
@@ -155,16 +132,47 @@ public struct Shapes: Identifiable, Sendable {
 
     /// Initialize shapes dataset from a CSV string.
     public init(from content: String) throws {
-        let records = content.splitRecords()
+        var content = content
+        try content.withUTF8 { bytes in
+            var reader = CSVByteReader(bytes)
+            guard let headers: [ShapeField] = try reader.readHeader() else { return }
+            headerFields = headers
+            points.reserveCapacity(reader.estimatedRecordCount)
 
-        if records.count < 1 { return }
-        let headerRecord = String(records[0])
-        self.headerFields = try headerRecord.readHeader()
+            var identifiers = RowIdentifiers()
+            // Points of a shape follow each other: share its ID between them.
+            var shapeField: CSVByteReader.Field?
+            var shapeID: LSID = ""
 
-        self.points.reserveCapacity(records.count - 1)
-        for shapeRecord in records[1 ..< records.count] {
-            let point = try ShapePoint(from: String(shapeRecord), using: headerFields)
-            self.add(point)
+            while reader.advanceToNextRecord() {
+                var point = ShapePoint(id: identifiers.next())
+                let values = reader
+                func coordinate(_ field: CSVByteReader.Field) throws -> Double? {
+                    let value = values.double(field)
+                    guard value != nil || values.isBlank(field) else { throw LSAssignError.invalidValue }
+                    return value
+                }
+                try reader.readRecord(count: headers.count) { column, field in
+                    switch headers[column] {
+                    case .shapeID:
+                        if shapeField.map({ values.areEqual($0, field) }) != true {
+                            shapeField = field
+                            shapeID = values.string(field)
+                        }
+                        point.shapeID = shapeID
+                    case .latitude: point.latitude = try coordinate(field)
+                    case .longitude: point.longitude = try coordinate(field)
+                    case .sequence:
+                        guard let number = values.integer(field).flatMap(UInt.init(exactly:)) else {
+                            throw LSAssignError.invalidValue
+                        }
+                        point.sequence = number
+                    case .distanceTraveled: point.distanceTraveled = values.double(field)
+                    case .nonstandard: break
+                    }
+                }
+                points.append(point)
+            }
         }
     }
 
@@ -174,6 +182,9 @@ public struct Shapes: Identifiable, Sendable {
     }
 
     /// Returns all points for a given shape ID, sorted by sequence number.
+    ///
+    /// This reads the whole collection. To look up many shapes, use
+    /// ``FeedIndex/points(forShape:)``.
     public func pointsForShape(_ shapeID: String) -> [ShapePoint] {
         return points
             .filter { $0.shapeID == shapeID }

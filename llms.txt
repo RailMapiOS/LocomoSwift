@@ -19,6 +19,7 @@ Things to know:
 - Collections on `Feed` are optional: `agencies`, `routes`, `stops`, `trips`, `stopTimes`, `serviceCalendars` (calendar.txt), `calendarDates` (calendar_dates.txt), `shapes`.
 - Presets: `.sncfTER`, `.sncfTGV`, `.sncfIntercites` (all three load the same SNCF feed), `.breizhgoTER`, `.tamMontpellier`, `.sbb` (needs an API key through `withAuthentication(_:)`). Use `DataSource(...)` for any other provider.
 - `StopTime.arrival` and `.departure` are dates on the reference day 2000-01-01 in the agency's time zone. GTFS times past midnight, such as 25:30:00, fall on 2000-01-02.
+- To join data, create `FeedIndex(feed)` once and use `trip(_:)`, `stop(_:)`, `route(_:)`, `stopTimes(forTrip:)`, `stopTimes(atStop:)`, `points(forShape:)`. Do not filter `feed.stopTimes` in a loop.
 - `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. To combine static and realtime data, join on the trip ID.
 - Not supported: fares, frequencies, transfers, feed_info, trip planning.
 

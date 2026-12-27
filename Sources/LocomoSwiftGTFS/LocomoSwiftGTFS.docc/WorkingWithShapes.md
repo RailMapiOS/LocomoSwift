@@ -52,7 +52,7 @@ for id in shapes.shapeIDs.sorted() {
 }
 ```
 
-``Shapes/pointsForShape(_:)`` returns the points **sorted by `sequence`** — ready to be turned into a polyline without further work.
+``Shapes/pointsForShape(_:)`` returns the points **sorted by `sequence`** — ready to be turned into a polyline without further work. It reads the whole collection each time: to draw many shapes, use ``FeedIndex/points(forShape:)``.
 
 ## Linking Trips to Shapes
 
