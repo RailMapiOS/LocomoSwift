@@ -153,26 +153,29 @@ if feed.header.incrementality == .differential {
 
 ### Recipe: Live Delays at a Station
 
-Join the static feed to realtime updates by trip ID to list the delayed trains at a station:
+Combine the static feed with realtime updates to list the departures from a station:
 
 ```swift
 import LocomoSwift
 
 let feed = try await Feed(from: .sncfTER)
 let updates = try await RealtimeManager().fetchTripUpdates(from: .sncfTER)
+let live = FeedIndex(feed).applying(updates)
 
-let stopIDs = Set(feed.stops.filter { $0.name == "Rennes" }.map(\.stopID))
-let index = FeedIndex(feed)
+let today = ServiceDate(.now, in: feed.agency?.timeZone ?? .current)
+let departures = feed.stops
+    .filter { $0.name == "Rennes" } // the station and its platforms
+    .flatMap { live.departures(atStop: $0.stopID, on: today) }
+    .sorted { ($0.departure ?? .distantFuture) < ($1.departure ?? .distantFuture) }
 
-for update in updates {
-    guard let tripID = update.trip.tripID, let trip = index.trip(tripID) else { continue }
-    for stop in update.stopTimeUpdates {
-        guard let stopID = stop.stopID, stopIDs.contains(stopID),
-              let delay = stop.departureDelay ?? stop.arrivalDelay, delay > 0 else { continue }
-        print("Train \(trip.headSign ?? tripID): +\(delay / 60) min")
-    }
+for departure in departures {
+    guard let time = departure.departure, time > .now else { continue }
+    let delay = Int(departure.departureDelay ?? 0) / 60
+    print(time, departure.trip?.headSign ?? departure.tripID, "+\(delay) min", departure.status)
 }
 ```
+
+Delays apply to the next stops of a trip, and canceled trips, skipped stops, platform changes, and added trips are taken into account. Keep the `FeedIndex`, and call `applying(_:)` again with each new set of updates.
 
 ### Create a Custom DataSource
 
@@ -383,7 +386,7 @@ Yes. CI runs the tests on Linux x86_64 and ARM64, so it can be used from Vapor o
 GTFS times belong to a service day: 1:30 AM on last night's train is `25:30:00`. `StopTime.arrival` and `.departure` are therefore a `ServiceTime`, not a `Date`. Call `stopTime.departure?.date(on: day, in: agency.timeZone)`, which takes clock changes into account.
 
 **Are realtime delays merged into the static feed?**
-Not yet: `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. Join on the trip ID, as in the [recipe](#recipe-live-delays-at-a-station).
+Yes: `FeedIndex(feed).applying(updates)` gives the live departures from a stop and the live stops of a trip, as in the [recipe](#recipe-live-delays-at-a-station). The feed itself is not modified.
 
 **How do I find the stops of a trip, or the trips at a stop?**
 Create a `FeedIndex(feed)` once, then call `stopTimes(forTrip:)` or `stopTimes(atStop:)`. Filtering `feed.stopTimes` works too, but reads the whole collection each time.

@@ -22,7 +22,7 @@ Things to know:
 - Days are a `ServiceDate` (no time, no time zone). `feed.activeServices(on: day)` returns the `serviceID`s that run that day, from calendar.txt and calendar_dates.txt.
 - Loading is tolerant: missing files and damaged rows are skipped and listed in `feed.issues` (`kind`, `file`, `column`, `line`, `value`, `count`). Pass `mode: .strict` to throw the first problem instead, as a `FeedIssue`.
 - To join data, create `FeedIndex(feed)` once and use `trip(_:)`, `stop(_:)`, `route(_:)`, `stopTimes(forTrip:)`, `stopTimes(atStop:)`, `points(forShape:)`. Do not filter `feed.stopTimes` in a loop.
-- `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. To combine static and realtime data, join on the trip ID.
+- To combine static and realtime data, use `let live = FeedIndex(feed).applying(updates)`, then `live.departures(atStop:on:)` or `live.stopTimes(forTrip:on:)`. Each `LiveStopTime` has `departure`, `scheduledDeparture`, `estimatedDeparture`, `departureDelay` (the same for arrivals), and `status` (`scheduled`, `added`, `skipped`, `canceled`). Do not join on the trip ID yourself.
 - Not supported: fares, frequencies, transfers, feed_info, trip planning.
 
 ## Documentation

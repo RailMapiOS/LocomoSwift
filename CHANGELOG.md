@@ -9,6 +9,7 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 
 - `ServiceTime`, a time in a service day, which may go beyond 24 hours. `date(on:in:)` gives the actual moment, clock changes included.
 - `ServiceDate`, a day without a time or a time zone.
+- `FeedIndex.applying(_:)` combines the schedule with realtime trip updates. `departures(atStop:on:)` and `stopTimes(forTrip:on:)` give scheduled and estimated times, cancellations, skipped stops, platform changes, and added trips.
 - In strict mode, the error is a `FeedIssue` that gives the file, line, column, and value at fault.
 - `Trip` can be created with all its fields.
 - `Feed.activeServices(on:)` lists the services that run on a day, from `calendar.txt` and `calendar_dates.txt`.
@@ -30,6 +31,7 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 ### Removed
 
 - **Breaking:** `Feed(agencices:)`, replaced by `Feed(agencies:)` in 1.5.
+- **Breaking:** `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)`, which had no effect. Use `FeedIndex.applying(_:)`.
 - **Breaking:** `LSAssignError`, replaced by `FeedIssue`.
 - **Breaking:** the `nonstandard` property of every row, which was never filled.
 - **Breaking:** `StopTime.realtimeArrivalDelay`, `realtimeDepartureDelay`, `predictedArrival`, and `predictedDeparture`, which always answered that there was no delay.
