@@ -38,6 +38,7 @@ Things to know:
 
 ## Examples
 
+- [Departure server](https://github.com/RailMapiOS/LocomoSwift/tree/main/Examples/VaporServer): a Vapor server that keeps the schedule in memory and gives live departures
 - [MapLibre on iOS](https://github.com/RailMapiOS/LocomoSwift/tree/main/Examples/MapLibre-iOS): a SwiftUI app that draws a trip
 - [MapLibre on Android](https://github.com/RailMapiOS/LocomoSwift/tree/main/Examples/MapLibre-Android): a Kotlin app that calls LocomoSwift through JNI
 

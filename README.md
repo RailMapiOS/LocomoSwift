@@ -211,12 +211,14 @@ import Vapor
 import LocomoSwiftGTFS
 
 func boot(_ app: Application) async throws {
-    app.get("feeds", "sncf", "stops") { req async throws -> [StopDTO] in
-        let feed = try await Feed(from: .sncfTER)
-        return feed.stops.map(StopDTO.init)
+    let feed = try await Feed(from: .sncfTER) // once, not for each request
+    app.get("feeds", "sncf", "stops") { req in
+        feed.stops.map(StopDTO.init)
     }
 }
 ```
+
+A real server also reads the schedule again from time to time: see the [Vapor example](Examples/VaporServer).
 
 ### Android
 
@@ -378,10 +380,9 @@ GTFS-RT v2.0 is exposed as Swift types, except the experimental `stop` and `trip
 
 ## Examples
 
-Two apps draw a Eurostar train on a map with [MapLibre](https://maplibre.org):
-
-- [MapLibre on iOS](Examples/MapLibre-iOS), in SwiftUI
-- [MapLibre on Android](Examples/MapLibre-Android), in Kotlin, where LocomoSwift reads the schedule
+- [Departure server](Examples/VaporServer): the next departures of a station with their delays, with [Vapor](https://vapor.codes)
+- [MapLibre on iOS](Examples/MapLibre-iOS): a Eurostar train on a [MapLibre](https://maplibre.org) map, in SwiftUI
+- [MapLibre on Android](Examples/MapLibre-Android): the same map in Kotlin, where LocomoSwift reads the schedule
 
 ## How It Compares
 
