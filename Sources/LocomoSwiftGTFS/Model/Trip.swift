@@ -10,7 +10,7 @@ import Foundation
 // MARK: TripField
 
 /// All fields that may appear within a `Trip` record.
-public enum TripField: String, Hashable, KeyPathVending, Sendable {
+public enum TripField: String, Hashable, Sendable {
     /// Route ID field.
     case routeID = "route_id"
     /// Service ID field.
@@ -35,25 +35,6 @@ public enum TripField: String, Hashable, KeyPathVending, Sendable {
     // case dir = "direction" // This is not in GTFS??
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
-    
-    internal var path: AnyKeyPath {
-        switch self {
-        case .routeID: return \Trip.routeID
-        case .serviceID: return \Trip.serviceID
-        case .tripID: return \Trip.tripID
-        case .headSign: return \Trip.headSign
-        case .shortName: return \Trip.shortName
-        case .direction: return \Trip.direction
-        case .blockID: return \Trip.blockID
-        case .shapeID: return \Trip.shapeID
-        case .isAccessible: return \Trip.isAccessible
-        case .bikesAllowed: return \Trip.bikesAllowed
-            // This is not in GTFS??
-            // case .scheduledTripID: return \Trip.scheduledTripID
-            // case .dir: return \Trip.dir
-        case .nonstandard: return \Trip.nonstandard
-        }
-    }
 }
 
 // MARK: - Direction
@@ -68,7 +49,7 @@ public enum Direction: UInt, Hashable, Sendable {
 
 /// A representation of a single Trip record.
 public struct Trip: Hashable, Identifiable, Sendable {
-    public let id = UUID()
+    public let id: UUID
     public var routeID: LSID = ""
     public var serviceID: LSID = ""
     public var tripID: LSID = ""
@@ -94,6 +75,7 @@ public struct Trip: Hashable, Identifiable, Sendable {
         shortName: String? = nil,
         shapeID: String? = nil
     ) {
+        self.id = UUID()
         self.routeID = routeID
         self.serviceID = serviceID
         self.tripID = tripID
@@ -102,29 +84,43 @@ public struct Trip: Hashable, Identifiable, Sendable {
         self.shapeID = shapeID
     }
     
+    fileprivate init(id: UUID) {
+        self.id = id
+    }
+
     public init(
         from record: String,
         using headers: [TripField]
     ) throws {
-        do {
-            let fields = try record.readRecord()
-            if fields.count != headers.count {
-                throw LSError.headerRecordMismatch
-            }
-            for (index, header) in headers.enumerated() {
-                let field = fields[index]
-                switch header {
-                case .routeID, .serviceID, .tripID:
-                    try field.assignStringTo(&self, for: header)
-                case .headSign, .shortName, .direction, .blockID, /*.dir,*/
-                        .shapeID, .isAccessible, .bikesAllowed /*, .scheduledTripID */:
-                    try field.assignOptionalStringTo(&self, for: header)
-                case .nonstandard:
-                    continue
-                }
-            }
-        } catch let error {
-            throw error
+        self.init(id: UUID())
+        var pools = StringPools()
+        try CSVByteReader.readRecord(record, count: headers.count) { index, field, values in
+            assign(field, to: headers[index], values, &pools)
+        }
+    }
+
+    /// Values that many trips have in common.
+    fileprivate struct StringPools {
+        var routeIDs = StringPool(), serviceIDs = StringPool(), headSigns = StringPool(), shapeIDs = StringPool()
+    }
+
+    /// Stores the value of one field.
+    fileprivate mutating func assign(
+        _ field: CSVByteReader.Field, to column: TripField, _ values: CSVByteReader,
+        _ pools: inout StringPools
+    ) {
+        switch column {
+        case .routeID: routeID = pools.routeIDs.string(field, in: values)
+        case .serviceID: serviceID = pools.serviceIDs.string(field, in: values)
+        case .tripID: tripID = values.string(field)
+        case .headSign: headSign = field.range.isEmpty ? nil : pools.headSigns.string(field, in: values)
+        case .shortName: shortName = values.optionalString(field)
+        case .direction: direction = values.optionalString(field)
+        case .blockID: blockID = values.optionalString(field)
+        case .shapeID: shapeID = field.range.isEmpty ? nil : pools.shapeIDs.string(field, in: values)
+        case .isAccessible: isAccessible = values.optionalString(field)
+        case .bikesAllowed: bikesAllowed = values.optionalString(field)
+        case .nonstandard: break
         }
     }
 }
@@ -180,18 +176,22 @@ public struct Trips: Identifiable, Sendable {
     }
     
     /// Initialize trips dataset from a CSV string.
+    ///
+    /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
+    ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
     public init(from content: String) throws {
-        let records = content.splitRecords()
+        var log = FeedIssueLog(file: "trips.txt", mode: .strict)
+        try self.init(from: content, log: &log)
+    }
 
-        if records.count < 1 { return }
-        let headerRecord = String(records[0])
-        self.headerFields = try headerRecord.readHeader()
-
-        self.trips.reserveCapacity(records.count - 1)
-        for tripRecord in records[1 ..< records.count] {
-            let trip = try Trip(from: String(tripRecord), using: headerFields)
-            self.add(trip)
-        }
+    init(from content: String, log: inout FeedIssueLog) throws {
+        var identifiers = RowIdentifiers()
+        var pools = Trip.StringPools()
+        (headerFields, trips) = try CSVByteReader.readTable(
+            content, keys: [.tripID], expected: [.routeID, .serviceID], log: &log,
+            makeRow: { Trip(id: identifiers.next()) },
+            assign: { trip, column, field, values, _ in trip.assign(field, to: column, values, &pools) }
+        )
     }
 
     /// Initialize trips dataset from file.

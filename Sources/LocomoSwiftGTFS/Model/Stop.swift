@@ -24,7 +24,7 @@ import Foundation
 /// ```swift
 ///   let gtfsField = RouteField.details.rawValue  //  Returns "route_desc"
 /// ```
-public enum StopField: String, Hashable, KeyPathVending, Sendable {
+public enum StopField: String, Hashable, Sendable {
   /// Stop ID field.
   case stopID = "stop_id"
   /// Stop code field.
@@ -55,26 +55,6 @@ public enum StopField: String, Hashable, KeyPathVending, Sendable {
   case platformCode = "platform_code"
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
-
-  internal var path: AnyKeyPath {
-    switch self {
-    case .stopID: return \Stop.stopID
-    case .code: return \Stop.code
-    case .name: return \Stop.name
-    case .details: return \Stop.details
-    case .latitude: return \Stop.latitude
-    case .longitude: return \Stop.longitude
-    case .zoneID: return \Stop.zoneID
-    case .url: return \Stop.url
-    case .locationType: return \Stop.locationType
-    case .parentStationID: return \Stop.parentStationID
-    case .timeZone: return \Stop.timeZone
-    case .accessibility: return \Stop.accessibility
-    case .levelID: return \Stop.levelID
-    case .platformCode: return \Stop.platformCode
-        case .nonstandard: return \Stop.nonstandard
-    }
-  }
 }
 
 /// - Tag: StopCode
@@ -150,38 +130,36 @@ public struct Stop: Hashable, Identifiable, Sendable {
   public static let requiredFields: Set =
     [StopField.stopID]
 
-  init(from record: String, using headers: [StopField]) throws {
-    do {
-      let fields = try record.readRecord()
-      if fields.count != headers.count {
-        throw LSError.headerRecordMismatch
-      }
-      for (index, header) in headers.enumerated() {
-        let field = fields[index]
-        switch header {
-        case .stopID:
-          try field.assignStringTo(&self, for: header)
-        case .code, .name, .details, .zoneID, .parentStationID,
-                        .levelID, .platformCode:
-          try field.assignOptionalStringTo(&self, for: header)
-        case .url:
-          try field.assignOptionalURLTo(&self, for: header)
-        case .timeZone:
-          try field.assignOptionalTimeZoneTo(&self, for: header)
-        case .latitude, .longitude:
-          try field.assignOptionalDoubleTo(&self, for: header)
+    /// Stores the value of one field.
+    fileprivate mutating func assign(
+        _ field: CSVByteReader.Field, to column: StopField, _ values: CSVByteReader, _ log: inout FeedIssueLog
+    ) throws {
+        switch column {
+        case .stopID: stopID = values.string(field)
+        case .code: code = values.optionalString(field)
+        case .name: name = values.optionalString(field)
+        case .details: details = values.optionalString(field)
+        case .latitude: latitude = try values.optional(field, column, &log) { Double($0) }
+        case .longitude: longitude = try values.optional(field, column, &log) { Double($0) }
+        case .zoneID: zoneID = values.optionalString(field)
+        case .url: url = try values.optional(field, column, &log, URL.init(string:))
         case .locationType:
-          self.locationType = Stop.stopLocationTypeFrom(string: field.trimmingCharacters(in: .whitespaces))
+            locationType = Stop.stopLocationTypeFrom(string: values.trimmed(field))
+            if locationType == nil, !values.isBlank(field) {
+                log.record(.invalidValue, column: column.rawValue, value: values.string(field))
+            }
+        case .parentStationID: parentStationID = values.optionalString(field)
+        case .timeZone: timeZone = try values.optional(field, column, &log, TimeZone.init(identifier:))
         case .accessibility:
-          self.accessibility = Stop.accessibilityFrom(string: field.trimmingCharacters(in: .whitespaces))
-                case .nonstandard:
-                    continue
+            accessibility = Stop.accessibilityFrom(string: values.trimmed(field))
+            if accessibility == nil, !values.isBlank(field) {
+                log.record(.invalidValue, column: column.rawValue, value: values.string(field))
+            }
+        case .levelID: levelID = values.optionalString(field)
+        case .platformCode: platformCode = values.optionalString(field)
+        case .nonstandard: break
         }
-      }
-    } catch let error {
-      throw error
     }
-  }
 
   public static func stopLocationTypeFrom(string: String)
         -> StopLocationType? {
@@ -262,20 +240,22 @@ public struct Stops: Identifiable, Sendable {
     }
   }
 
-  /// Initialize stops dataset from a CSV string.
-  public init(from content: String) throws {
-    let records = content.splitRecords()
-
-    if records.count <= 1 { return }
-    let headerRecord = String(records[0])
-    self.headerFields = try headerRecord.readHeader()
-
-    self.stops.reserveCapacity(records.count - 1)
-    for stopRecord in records[1 ..< records.count] {
-      let stop = try Stop(from: String(stopRecord), using: headerFields)
-      self.add(stop)
+    /// Initialize stops dataset from a CSV string.
+    ///
+    /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
+    ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
+    public init(from content: String) throws {
+        var log = FeedIssueLog(file: "stops.txt", mode: .strict)
+        try self.init(from: content, log: &log)
     }
-  }
+
+    init(from content: String, log: inout FeedIssueLog) throws {
+        (headerFields, stops) = try CSVByteReader.readTable(
+            content, keys: [.stopID], expected: [.name, .latitude, .longitude], log: &log,
+            makeRow: { Stop(stopID: "") },
+            assign: { try $0.assign($2, to: $1, $3, &$4) }
+        )
+    }
 
   /// Initialize stops dataset from file.
   init(from url: URL) throws {

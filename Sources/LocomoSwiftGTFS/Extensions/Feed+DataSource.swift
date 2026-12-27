@@ -17,12 +17,18 @@ extension Feed {
     /// ``DataSource/authentication`` configuration.
     ///
     /// ```swift
-    /// var feed = try await Feed(from: .sncf)
+    /// let feed = try await Feed(from: .sncfTER)
     /// ```
     ///
+    /// Damaged or incomplete feeds are loaded as far as possible, see
+    /// ``Feed/issues`` and ``Feed/LoadingMode``.
+    ///
     /// - Throws: ``RealtimeError/staticFeedNotConfigured(_:)`` if the source has no `staticFeedURL`.
-    public init(from source: DataSource, keepFiles: Bool = false) async throws {
-        let url = try source.authenticatedStaticFeedURL()
-        try await self.init(contentsOfURL: url, keepFiles: keepFiles)
+    public init(from source: DataSource, keepFiles: Bool = false, mode: LoadingMode = .lenient) async throws {
+        guard let url = source.staticFeedURL, !url.isFileURL else {
+            try await self.init(contentsOfURL: source.authenticatedStaticFeedURL(), keepFiles: keepFiles, mode: mode)
+            return
+        }
+        self = try await Self.download(source.authenticatedRequest(for: url), keepFiles: keepFiles, mode: mode)
     }
 }

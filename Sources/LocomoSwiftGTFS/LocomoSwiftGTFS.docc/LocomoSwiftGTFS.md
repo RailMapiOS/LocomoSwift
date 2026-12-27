@@ -41,6 +41,7 @@ let feed = try await Feed(from: sbb)
 
 - ``Feed``
 - ``FeedIndex``
+- ``FeedIssue``
 - ``LSError``
 
 ### Data Source Configuration

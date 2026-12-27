@@ -42,14 +42,14 @@ struct FeedLoadingTests {
         #expect(folderTripIDs == zippedTripIDs)
     }
 
-    @Test("Loading a folder missing agency.txt fails with a thrown error")
+    @Test("In strict mode, loading a folder missing agency.txt fails")
     func missingAgencyThrows() async throws {
         let dir = try Fixtures.makeTempCopyOfMiniGTFS()
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.removeItem(at: dir.appendingPathComponent("agency.txt"))
 
         await #expect(throws: (any Error).self) {
-            _ = try await Feed(contentsOfURL: dir)
+            _ = try await Feed(contentsOfURL: dir, mode: .strict)
         }
     }
 

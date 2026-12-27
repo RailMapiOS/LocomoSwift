@@ -24,7 +24,7 @@ import Foundation
 /// ```swift
 ///   let gtfsField = AgencyField.locale.rawValue  //  Returns "agency_lang"
 /// ```
-public enum AgencyField: String, Hashable, KeyPathVending, Sendable {
+public enum AgencyField: String, Hashable, Sendable {
   /// Agency ID field.
   case agencyID = "agency_id"
   /// Agency name field.
@@ -43,20 +43,6 @@ public enum AgencyField: String, Hashable, KeyPathVending, Sendable {
   case email = "agency_email"
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
-
-  internal var path: AnyKeyPath {
-    switch self {
-    case .agencyID: return \Agency.agencyID
-    case .name: return \Agency.name
-    case .url: return \Agency.url
-    case .timeZone: return \Agency.timeZone
-    case .locale: return \Agency.locale
-    case .phone: return \Agency.phone
-    case .fareURL: return \Agency.fareURL
-    case .email: return \Agency.email
-        case .nonstandard: return \Agency.nonstandard
-    }
-  }
 }
 
 // MARK: - Agency
@@ -66,7 +52,7 @@ public struct Agency: Hashable, Identifiable, Sendable {
     
   /// A globally unique identifier. Because GTFS does not guarantee
   /// that IDs will be unique
-  public let id = UUID()
+  public let id: UUID
   /// The agency brand ID. This ID is usually synonymous with the
   /// agency itself. But in the event that multiple services are contained
   /// within the same dataset, this ID can be used to uniquely identify
@@ -112,6 +98,7 @@ public struct Agency: Hashable, Identifiable, Sendable {
         fareURL: URL? = nil,
         email: String? = nil
     ) {
+    self.id = UUID()
     self.agencyID = agencyID
     self.name = name
     self.url = url
@@ -122,40 +109,43 @@ public struct Agency: Hashable, Identifiable, Sendable {
     self.email = email
   }
 
-  /// Init from a record.
-  public init(
-        from record: String,
-        using headerFields: [AgencyField]
-    ) throws {
-    do {
-      let recordFields = try record.readRecord()
-      if recordFields.count != headerFields.count {
-        throw LSError.headerRecordMismatch
-      }
-      for (index, header) in headerFields.enumerated() {
-        let field = recordFields[index]
-        switch header {
-        case .name:
-          try field.assignStringTo(&self, for: header)
-        case .agencyID, .phone, .email:
-          try field.assignOptionalStringTo(&self, for: header)
-        case .url:
-          try field.assignURLValueTo(&self, for: header)
-        case .fareURL:
-          try field.assignOptionalURLTo(&self, for: header)
-        case .locale:
-          try field.assignLocaleTo(&self, for: header)
-        case .timeZone:
-          try field.assignTimeZoneTo(&self, for: header)
-                case .nonstandard:
-                    continue
+    /// Init from a record.
+    public init(from record: String, using headerFields: [AgencyField]) throws {
+        self.init()
+        var log = FeedIssueLog(file: "agency.txt", mode: .strict)
+        try CSVByteReader.readRecord(record, count: headerFields.count) { index, field, values in
+            try assign(field, to: headerFields[index], values, &log)
         }
-      }
-    } catch let error {
-      throw error
     }
-  }
 
+    /// Stores the value of one field.
+    fileprivate mutating func assign(
+        _ field: CSVByteReader.Field, to column: AgencyField, _ values: CSVByteReader, _ log: inout FeedIssueLog
+    ) throws {
+        switch column {
+        case .agencyID: agencyID = values.optionalString(field)
+        case .name: name = values.string(field)
+        case .url:
+            let text = values.trimmed(field)
+            if let value = URL(string: text) {
+                url = value
+            } else {
+                try log.reject(.invalidValue, column: column.rawValue, value: text, error: LSAssignError.invalidValue)
+            }
+        case .timeZone:
+            let text = values.trimmed(field)
+            if let value = TimeZone(identifier: text) {
+                timeZone = value
+            } else {
+                try log.reject(.invalidValue, column: column.rawValue, value: text, error: LSAssignError.invalidValue)
+            }
+        case .locale: locale = values.isBlank(field) ? nil : Locale(identifier: values.trimmed(field))
+        case .phone: phone = values.optionalString(field)
+        case .fareURL: fareURL = try values.optional(field, column, &log, URL.init(string:))
+        case .email: email = values.optionalString(field)
+        case .nonstandard: break
+        }
+    }
 }
 
 extension Agency: Equatable {
@@ -261,18 +251,33 @@ public struct Agencies: Identifiable, RandomAccessCollection, Sendable {
     }
     
     /// Initialize agencies dataset from a CSV string.
+    ///
+    /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
+    ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
     public init(from content: String) throws {
-        let records = content.splitRecords()
-        if records.count <= 1 { return }
+        var log = FeedIssueLog(file: "agency.txt", mode: .strict)
+        try self.init(from: content, log: &log)
+    }
 
-        let headerRecord = String(records[0])
-        self.headerFields = try headerRecord.readHeader()
-
-        self.agencies.reserveCapacity(records.count - 1)
-        for agencyRecord in records[1 ..< records.count] {
-            let agency = try Agency(from: String(agencyRecord),
-                                    using: headerFields)
-            self.add(agency)
+    init(from content: String, log: inout FeedIssueLog) throws {
+        // Agencies of a feed share one time zone: use it to fill the gaps.
+        var hasTimeZone: [Bool] = []
+        var rowHasTimeZone = false
+        (headerFields, agencies) = try CSVByteReader.readTable(
+            content, keys: [], expected: [.name, .url, .timeZone], log: &log,
+            makeRow: {
+                rowHasTimeZone = false
+                return Agency()
+            },
+            assign: { agency, column, field, values, log in
+                try agency.assign(field, to: column, values, &log)
+                if column == .timeZone { rowHasTimeZone = TimeZone(identifier: values.trimmed(field)) != nil }
+            },
+            finish: { _ in hasTimeZone.append(rowHasTimeZone) }
+        )
+        guard let known = hasTimeZone.firstIndex(of: true) else { return }
+        for index in agencies.indices where !hasTimeZone[index] {
+            agencies[index].timeZone = agencies[known].timeZone
         }
     }
 

@@ -21,7 +21,7 @@ struct FeedConstructionTests {
             Stop(stopID: "S2", name: "Bravo")
         ])
 
-        let feed = try Feed(agencices: agencies, stops: stops)
+        let feed = Feed(agencies: agencies, stops: stops)
 
         #expect(feed.agencies?.count == 1)
         #expect(feed.stops?.stops.count == 2)
@@ -33,10 +33,10 @@ struct FeedConstructionTests {
 
     @Test("Feed.agency convenience returns the first agency when present, nil when absent")
     func agencyConvenience() throws {
-        let withAgency = try Feed(agencices: Agencies([Agency(name: "Acme")]))
+        let withAgency = Feed(agencies: Agencies([Agency(name: "Acme")]))
         #expect(withAgency.agency?.name == "Acme")
 
-        let empty = try Feed()
+        let empty = Feed()
         #expect(empty.agency == nil)
     }
 
@@ -44,8 +44,8 @@ struct FeedConstructionTests {
     func diskLoadAndTypedInitAreEquivalent() async throws {
         let loaded = try await Feed(contentsOfURL: Fixtures.miniGTFSFolderURL)
 
-        let rebuilt = try Feed(
-            agencices: loaded.agencies,
+        let rebuilt = Feed(
+            agencies: loaded.agencies,
             routes: loaded.routes,
             stops: loaded.stops,
             trips: loaded.trips,

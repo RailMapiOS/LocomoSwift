@@ -15,11 +15,6 @@ import ZIPFoundation
 /// - Tag: LSID
 public typealias LSID = String
 
-/// - Tag: KeyPathVending
-internal protocol KeyPathVending {
-    var path: AnyKeyPath { get }
-}
-
 /// - Tag: LSError
 public enum LSError: Error {
     case emptySubstring
@@ -92,7 +87,7 @@ public enum LSSomethingError: Error {
 /// - Tag: Feed
 public struct Feed: Identifiable, Sendable {
     /// A unique identifier for the feed.
-    public let id = UUID()
+    public let id: UUID
     /// Agencies associated with the feed.
     public var agencies: Agencies?
     /// Routes associated with the feed.
@@ -111,222 +106,106 @@ public struct Feed: Identifiable, Sendable {
     /// Shapes associated with the feed (optional in GTFS).
     public var shapes: Shapes?
 
+    /// What was missing or unreadable when the feed was loaded, file by file.
+    ///
+    /// Empty for a complete, valid feed, and for a feed created in code.
+    public internal(set) var issues: [FeedIssue] = []
+
+    /// How to deal with the problems found in a feed.
+    public enum LoadingMode: Hashable, Sendable {
+        /// Keeps everything that can be read, and lists the rest in
+        /// ``Feed/issues``. Fails only if nothing usable is found.
+        case lenient
+        /// Fails at the first missing required file, malformed row, missing
+        /// identifier or invalid value. An unreadable time, location type or
+        /// accessibility is the exception, as is the absence of a column other
+        /// than the identifiers: it is read as `nil`, and listed in
+        /// ``Feed/issues``.
+        case strict
+    }
+
     /// The first agency found in the feed, if any.
     public var agency: Agency? {
         return agencies?.first
     }
 
-    /// Initializes an instance by loading GTFS data from a given URL, with optional ZIP file handling and temporary file cleanup.
+    /// Loads a GTFS feed from a ZIP file or a folder.
     ///
-    /// - Parameters:
-    ///   - url: The URL pointing to the GTFS data source. If the URL points to a ZIP file, the file will be downloaded, extracted,
-    ///          and the contents processed accordingly. Both local and remote URLs are supported.
-    ///   - keepFiles: A Boolean flag indicating whether the temporary files and extracted contents should be retained
-    ///                after processing. Defaults to `false`, which will remove temporary files upon completion.
+    /// Files are read and parsed at the same time. By default, missing files and
+    /// damaged rows do not make loading fail: check ``issues`` to know what is
+    /// missing.
     ///
-    /// - Throws: An error if there are any issues with downloading, extracting, or loading the GTFS data files.
-    ///
-    /// This initializer performs the following steps:
-    /// 1. **ZIP File Detection and Extraction**:
-    ///     - If `url` has a `.zip` extension, it is treated as a ZIP file.
-    ///     - ZIP entries are extracted selectively (only GTFS files needed) to minimize I/O.
-    /// 2. **Concurrent Parsing**:
-    ///     - `agency.txt` is parsed first (required for timezone).
-    ///     - All other files are parsed concurrently using `async let`.
-    /// 3. **Temporary File Cleanup**:
-    ///     - If `keepFiles` is set to `false`, the initializer deletes temporary files after processing.
-    ///
-    /// ### Example Usage
     /// ```swift
-    /// do {
-    ///     let gtfsData = try await Feed(contentsOfURL: url, keepFiles: false)
-    ///     // Access GTFS data from gtfsData object
-    /// } catch {
-    ///     print("Failed to initialize Feed: \(error)")
+    /// let feed = try await Feed(contentsOfURL: url)
+    /// for issue in feed.issues {
+    ///     print(issue) // stops.txt:12: skippedRow (3 times)
     /// }
     /// ```
-    public init(contentsOfURL url: URL, keepFiles: Bool = false) async throws {
-        if url.pathExtension == "zip" {
-            try await self.init(contentsOfZIP: url, keepFiles: keepFiles)
-        } else {
-            // Local directory — parse files directly
-            try self.init(contentsOfDirectory: url)
+    ///
+    /// Without a usable `agency.txt`, the time zone is unknown and stop times
+    /// are expressed in GMT.
+    ///
+    /// - Parameters:
+    ///   - url: A folder or a ZIP file on disk, or the address of a ZIP file.
+    ///   - keepFiles: Whether to keep the downloaded file, in the temporary
+    ///     directory of the system.
+    ///   - mode: Whether to load what can be read, or to fail at the first
+    ///     problem.
+    ///
+    /// - Throws: An error if the feed cannot be downloaded or opened, if it
+    ///   contains nothing usable or, in strict mode, at the first problem that
+    ///   ``LoadingMode/strict`` does not tolerate.
+    public init(contentsOfURL url: URL, keepFiles: Bool = false, mode: LoadingMode = .lenient) async throws {
+        guard url.isFileURL else {
+            self = try await Self.download(URLRequest(url: url), keepFiles: keepFiles, mode: mode)
+            return
         }
-    }
-
-    /// Initialize from a local directory containing extracted GTFS text files.
-    private init(contentsOfDirectory directoryURL: URL) throws {
-        let agencyFileURL = directoryURL.appendingPathComponent("agency.txt")
-        let routesFileURL = directoryURL.appendingPathComponent("routes.txt")
-        let stopsFileURL = directoryURL.appendingPathComponent("stops.txt")
-        let tripsFileURL = directoryURL.appendingPathComponent("trips.txt")
-        let stopTimesFileURL = directoryURL.appendingPathComponent("stop_times.txt")
-        let calendarDatesFileURL = directoryURL.appendingPathComponent("calendar_dates.txt")
-        let calendarFileURL = directoryURL.appendingPathComponent("calendar.txt")
-        let shapesFileURL = directoryURL.appendingPathComponent("shapes.txt")
-
-        // Phase A: Parse agencies first (needed for timezone)
-        self.agencies = try Agencies(from: agencyFileURL)
-        guard let agencyTimeZone = self.agencies?.first?.timeZone else {
-            throw LSError.missingRequiredFields
-        }
-
-        // Phase B: Parse remaining files (sequential for directory, concurrent for ZIP)
-        self.routes = try Routes(from: routesFileURL)
-        self.stops = try Stops(from: stopsFileURL)
-        self.trips = try Trips(from: tripsFileURL)
-        self.stopTimes = try StopTimes(from: stopTimesFileURL, timeZone: agencyTimeZone)
-
-        // Either calendar file may be omitted, but not both.
-        let hasCalendar = FileManager.default.fileExists(atPath: calendarFileURL.path)
-        if hasCalendar {
-            self.serviceCalendars = try ServiceCalendars(from: calendarFileURL)
-        }
-        if !hasCalendar || FileManager.default.fileExists(atPath: calendarDatesFileURL.path) {
-            self.calendarDates = try CalendarDates(from: calendarDatesFileURL)
-        }
-
-        // shapes.txt is optional in GTFS
-        if FileManager.default.fileExists(atPath: shapesFileURL.path) {
-            self.shapes = try Shapes(from: shapesFileURL)
-        }
-    }
-
-    /// Initialize from a ZIP archive URL (local or remote) with selective extraction
-    /// and concurrent CSV parsing.
-    private init(contentsOfZIP url: URL, keepFiles: Bool) async throws {
-        let threadSafeFileManager = ThreadSafeFileManager()
-        let tempDirectoryURL = threadSafeFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try threadSafeFileManager.createDirectory(at: tempDirectoryURL, withIntermediateDirectories: true)
-
-        defer {
-            if !keepFiles {
-                do {
-                    try threadSafeFileManager.removeItem(at: tempDirectoryURL)
-                    print("Temporary extraction folder removed: \(tempDirectoryURL.path)")
-                } catch {
-                    print("Error removing temporary extraction folder: \(error)")
-                }
-            }
-        }
-
-        let archiveURL: URL
-
-        if url.isFileURL {
-            archiveURL = url
-        } else {
-            // Download remote ZIP
-            let tempFileName = url.lastPathComponent.isEmpty ? "downloadedFile.zip" : url.lastPathComponent
-            let tempFileURL = tempDirectoryURL.appendingPathComponent(tempFileName)
-
-            let (downloadedFileURL, response) = try await URLSession.shared.download(from: url)
-
-            if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode != 200 {
-                throw LSError.downloadFailed
-            }
-
-            try threadSafeFileManager.moveItem(at: downloadedFileURL, to: tempFileURL)
-            archiveURL = tempFileURL
-            print("ZIP downloaded to: \(tempFileURL.path)")
-        }
-
-        // Selective extraction: read only the GTFS files we need
-        guard let archive = Archive(url: archiveURL, accessMode: .read) else {
-            throw LSError.extractionFailed
-        }
-
-        let gtfsFileNames = ["agency.txt", "routes.txt", "stops.txt", "trips.txt", "stop_times.txt", "calendar.txt", "calendar_dates.txt", "shapes.txt"]
-        var fileContents: [String: String] = [:]
-
-        for fileName in gtfsFileNames {
-            // Look for the entry at root or inside a subdirectory
-            if let entry = archive[fileName] ?? Self.findEntry(named: fileName, in: archive) {
-                var data = Data()
-                _ = try archive.extract(entry) { chunk in
-                    data.append(chunk)
-                }
-                fileContents[fileName] = String(data: data, encoding: .utf8)
-            }
-        }
-
-        print("Extracted \(fileContents.count) GTFS files from ZIP")
-
-        // Phase A: Parse agencies first (needed for timezone)
-        guard let agencyContent = fileContents["agency.txt"] else {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else {
             throw LSError.fileNotFound
         }
-        self.agencies = try Agencies(from: agencyContent)
-
-        guard let agencyTimeZone = self.agencies?.first?.timeZone else {
-            throw LSError.missingRequiredFields
-        }
-
-        // Phase B: Parse remaining files concurrently
-        let routesContent = fileContents["routes.txt"]
-        let stopsContent = fileContents["stops.txt"]
-        let tripsContent = fileContents["trips.txt"]
-        let stopTimesContent = fileContents["stop_times.txt"]
-        let calendarContent = fileContents["calendar.txt"]
-        let calendarDatesContent = fileContents["calendar_dates.txt"]
-        let shapesContent = fileContents["shapes.txt"]
-        let tz = agencyTimeZone
-
-        async let routesParsing: Routes? = {
-            guard let content = routesContent else { return nil }
-            return try Routes(from: content)
-        }()
-
-        async let stopsParsing: Stops? = {
-            guard let content = stopsContent else { return nil }
-            return try Stops(from: content)
-        }()
-
-        async let tripsParsing: Trips? = {
-            guard let content = tripsContent else { return nil }
-            return try Trips(from: content)
-        }()
-
-        async let stopTimesParsing: StopTimes? = {
-            guard let content = stopTimesContent else { return nil }
-            return try StopTimes(from: content, timeZone: tz)
-        }()
-
-        async let serviceCalendarsParsing: ServiceCalendars? = {
-            guard let content = calendarContent else { return nil }
-            return try ServiceCalendars(from: content)
-        }()
-
-        async let calendarDatesParsing: CalendarDates? = {
-            guard let content = calendarDatesContent else { return nil }
-            return try CalendarDates(from: content)
-        }()
-
-        async let shapesParsing: Shapes? = {
-            guard let content = shapesContent else { return nil }
-            return try Shapes(from: content)
-        }()
-
-        self.routes = try await routesParsing
-        self.stops = try await stopsParsing
-        self.trips = try await tripsParsing
-        self.stopTimes = try await stopTimesParsing
-        self.serviceCalendars = try await serviceCalendarsParsing
-        self.calendarDates = try await calendarDatesParsing
-        self.shapes = try await shapesParsing
+        self = isDirectory.boolValue
+            ? try await FeedLoader(container: .folder(url), mode: mode).load()
+            : try await Self.unarchive(url, mode: mode)
     }
 
-    /// Find a ZIP entry by filename, searching inside subdirectories.
-    private static func findEntry(named fileName: String, in archive: Archive) -> Entry? {
-        for entry in archive {
-            if entry.path.hasSuffix("/\(fileName)") || entry.path == fileName {
-                return entry
-            }
+    private static func unarchive(_ url: URL, mode: LoadingMode) async throws -> Feed {
+        do {
+            _ = try Archive(url: url, accessMode: .read, pathEncoding: nil)
+        } catch {
+            throw LSError.extractionFailed
         }
-        return nil
+        return try await FeedLoader(container: .archive(url), mode: mode).load()
     }
 
-    public init(agencices: Agencies? = nil, routes: Routes? = nil, stops: Stops? = nil, trips: Trips? = nil, stopTimes: StopTimes? = nil, calendarDates: CalendarDates? = nil, shapes: Shapes? = nil, serviceCalendars: ServiceCalendars? = nil) throws {
-        self.agencies = agencices
+    static func download(_ request: URLRequest, keepFiles: Bool, mode: LoadingMode) async throws -> Feed {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            if !keepFiles { try? FileManager.default.removeItem(at: folder) }
+        }
+        let archiveURL = folder.appendingPathComponent("feed.zip")
+        let response = try await FeedDownload(request, to: archiveURL).run()
+        if let response = response as? HTTPURLResponse, response.statusCode != 200 {
+            try? FileManager.default.removeItem(at: folder)
+            throw LSError.downloadFailed
+        }
+        return try await unarchive(archiveURL, mode: mode)
+    }
+
+    /// Creates a feed from its parts.
+    public init(
+        agencies: Agencies? = nil,
+        routes: Routes? = nil,
+        stops: Stops? = nil,
+        trips: Trips? = nil,
+        stopTimes: StopTimes? = nil,
+        calendarDates: CalendarDates? = nil,
+        shapes: Shapes? = nil,
+        serviceCalendars: ServiceCalendars? = nil
+    ) {
+        self.id = UUID()
+        self.agencies = agencies
         self.routes = routes
         self.stops = stops
         self.trips = trips
@@ -334,5 +213,22 @@ public struct Feed: Identifiable, Sendable {
         self.calendarDates = calendarDates
         self.shapes = shapes
         self.serviceCalendars = serviceCalendars
+    }
+
+    @available(*, deprecated, renamed: "init(agencies:routes:stops:trips:stopTimes:calendarDates:shapes:serviceCalendars:)")
+    public init(
+        agencices: Agencies?,
+        routes: Routes? = nil,
+        stops: Stops? = nil,
+        trips: Trips? = nil,
+        stopTimes: StopTimes? = nil,
+        calendarDates: CalendarDates? = nil,
+        shapes: Shapes? = nil,
+        serviceCalendars: ServiceCalendars? = nil
+    ) throws {
+        self.init(
+            agencies: agencices, routes: routes, stops: stops, trips: trips, stopTimes: stopTimes,
+            calendarDates: calendarDates, shapes: shapes, serviceCalendars: serviceCalendars
+        )
     }
 }

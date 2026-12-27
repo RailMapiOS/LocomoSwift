@@ -50,7 +50,10 @@ let package = Package(
         // MARK: - Tests
         .testTarget(
             name: "LocomoSwiftTests",
-            dependencies: ["LocomoSwift", "LocomoSwiftGTFS", "LocomoSwiftRT"],
+            dependencies: [
+                "LocomoSwift", "LocomoSwiftGTFS", "LocomoSwiftRT",
+                .product(name: "ZIPFoundation", package: "ZIPFoundation")
+            ],
             resources: [
                 .copy("Resources/export_gtfs_voyages.zip"),
                 .copy("Resources/MiniGTFS"),
