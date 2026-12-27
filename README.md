@@ -103,7 +103,7 @@ S2,Bravo,48.8606,2.3376
 let stops = try Stops(from: csv)
 ```
 
-The same pattern works for `Agencies`, `Routes`, `Trips`, `StopTimes` (also takes a `timeZone:`), `ServiceCalendars`, `CalendarDates`, and `Shapes`.
+The same pattern works for `Agencies`, `Routes`, `Trips`, `StopTimes`, `ServiceCalendars`, `CalendarDates`, and `Shapes`.
 
 ### Fetch GTFS Realtime Data
 
@@ -379,8 +379,8 @@ Use the `.sncfTER` preset. It needs no API key.
 **Does it work on a server?**
 Yes. CI runs the tests on Linux x86_64 and ARM64, so it can be used from Vapor or any server-side Swift app.
 
-**Why is a stop time dated 2000-01-01?**
-GTFS times belong to a service day, not a calendar date. `StopTime.arrival` and `.departure` use 2000-01-01 as a reference day, and times past midnight such as `25:30:00` fall on 2000-01-02.
+**How do I get the date of a stop time?**
+GTFS times belong to a service day: 1:30 AM on last night's train is `25:30:00`. `StopTime.arrival` and `.departure` are therefore a `ServiceTime`, not a `Date`. Call `stopTime.departure?.date(on: day, in: agency.timeZone)`, which takes clock changes into account.
 
 **Are realtime delays merged into the static feed?**
 Not yet: `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. Join on the trip ID, as in the [recipe](#recipe-live-delays-at-a-station).
@@ -389,7 +389,7 @@ Not yet: `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeho
 Create a `FeedIndex(feed)` once, then call `stopTimes(forTrip:)` or `stopTimes(atStop:)`. Filtering `feed.stopTimes` works too, but reads the whole collection each time.
 
 **Which days does a trip run?**
-Look up its `serviceID` in `feed.serviceCalendars` (weekly pattern) and `feed.calendarDates` (added and removed dates). There is no combined query yet.
+Those when its `serviceID` is in `feed.activeServices(on: day)`, which combines `calendar.txt` and `calendar_dates.txt`.
 
 ## Documentation
 

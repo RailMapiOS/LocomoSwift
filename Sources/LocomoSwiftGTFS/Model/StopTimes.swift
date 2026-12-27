@@ -53,53 +53,97 @@ public enum StopTimeField: String, Hashable, Sendable {
     case nonstandard = "nonstandard"
 }
 
+// MARK: - Boarding
+
+/// How passengers board or leave at a stop.
+public enum BoardingType: UInt8, Hashable, Codable, Sendable {
+    /// As scheduled.
+    case regular = 0
+    /// Not possible.
+    case notAvailable = 1
+    /// By phoning the agency.
+    case phoneAgency = 2
+    /// By arranging it with the driver.
+    case askDriver = 3
+}
+
+/// Whether passengers can board or leave anywhere along the way.
+public enum ContinuousBoarding: UInt8, Hashable, Codable, Sendable {
+    /// Anywhere.
+    case continuous = 0
+    /// Only at stops.
+    case notAvailable = 1
+    /// By phoning the agency.
+    case phoneAgency = 2
+    /// By arranging it with the driver.
+    case askDriver = 3
+}
+
+/// Whether the times at a stop are respected.
+public enum TimePointType: UInt8, Hashable, Codable, Sendable {
+    case approximate = 0
+    case exact = 1
+}
+
 // MARK: - StopTime
 
-/// A representation of a single StopTime record.
+/// The passage of a trip at a stop.
 public struct StopTime: Hashable, Identifiable, Sendable {
-    public var id: UUID
+    // Fields are sorted by size, to leave no gap between them: large feeds have
+    // millions of stop times.
     public var tripID: LSID = ""
-    /// Arrival time, expressed on the reference day 2000-01-01 in ``timeZone``.
-    ///
-    /// GTFS times past midnight fall on the following day: `25:30:00` is
-    /// 2000-01-02 at 01:30, so stop times of a trip always sort correctly.
-    public var arrival: Date?
-    /// Departure time, expressed like ``arrival``.
-    public var departure: Date?
     public var stopID: LSID = ""
-    public var stopSequenceNumber: UInt = 0
     public var stopHeadingSign: String?
-    public var pickupType: Int?
-    public var dropOffType: Int?
-    public var continuousPickup: Int?
-    public var continuousDropOff: Int?
     public var distanceTraveledForShape: Double?
-    public var timePointType: Int?
-    public var nonstandard: String? = nil
-    
-    public let timeZone: TimeZone
-    
+    private var sequence: UInt32 = 0
+    /// Arrival time, counted from the start of the service day of the trip.
+    public var arrival: ServiceTime?
+    /// Departure time, counted from the start of the service day of the trip.
+    public var departure: ServiceTime?
+    public var pickupType: BoardingType?
+    public var dropOffType: BoardingType?
+    public var continuousPickup: ContinuousBoarding?
+    public var continuousDropOff: ContinuousBoarding?
+    public var timePointType: TimePointType?
+
+    /// The position of the stop in the trip. Numbers increase along the trip,
+    /// but may skip values.
+    public var stopSequenceNumber: UInt {
+        get { UInt(sequence) }
+        set { sequence = UInt32(clamping: newValue) }
+    }
+
+    /// A trip, and the position of a stop in it.
+    public struct ID: Hashable, Sendable {
+        public let tripID: LSID
+        public let stopSequenceNumber: UInt
+
+        public init(tripID: LSID, stopSequenceNumber: UInt) {
+            self.tripID = tripID
+            self.stopSequenceNumber = stopSequenceNumber
+        }
+    }
+
+    public var id: ID { ID(tripID: tripID, stopSequenceNumber: stopSequenceNumber) }
+
     public init(
         tripID: LSID = "",
-        arrival: Date? = nil,
-        departure: Date? = nil,
+        arrival: ServiceTime? = nil,
+        departure: ServiceTime? = nil,
         stopID: LSID = "",
         stopSequenceNumber: UInt = 0,
         stopHeadingSign: String? = nil,
-        pickupType: Int? = nil,
-        dropOffType: Int? = nil,
-        continuousPickup: Int? = nil,
-        continuousDropOff: Int? = nil,
+        pickupType: BoardingType? = nil,
+        dropOffType: BoardingType? = nil,
+        continuousPickup: ContinuousBoarding? = nil,
+        continuousDropOff: ContinuousBoarding? = nil,
         distanceTraveledForShape: Double? = nil,
-        timePointType: Int? = nil,
-        timeZone: TimeZone? = TimeZone(secondsFromGMT: 0)!
+        timePointType: TimePointType? = nil
     ) {
-        self.id = UUID()
         self.tripID = tripID
         self.arrival = arrival
         self.departure = departure
         self.stopID = stopID
-        self.stopSequenceNumber = stopSequenceNumber
         self.stopHeadingSign = stopHeadingSign
         self.pickupType = pickupType
         self.dropOffType = dropOffType
@@ -107,21 +151,7 @@ public struct StopTime: Hashable, Identifiable, Sendable {
         self.continuousDropOff = continuousDropOff
         self.distanceTraveledForShape = distanceTraveledForShape
         self.timePointType = timePointType
-        self.timeZone = timeZone!
-    }
-    
-    fileprivate init(id: UUID, timeZone: TimeZone) {
-        self.id = id
-        self.timeZone = timeZone
-    }
-}
-
-extension StopTime: Equatable {
-    public static func == (lhs: StopTime, rhs: StopTime) -> Bool {
-        return
-        lhs.tripID == rhs.tripID &&
-        lhs.stopID == rhs.stopID &&
-        lhs.stopSequenceNumber == rhs.stopSequenceNumber
+        self.stopSequenceNumber = stopSequenceNumber
     }
 }
 
@@ -167,26 +197,20 @@ public struct StopTimes: Identifiable, Sendable {
     ///
     /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
     ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
-    public init(from content: String, timeZone: TimeZone) throws {
+    public init(from content: String) throws {
         var log = FeedIssueLog(file: "stop_times.txt", mode: .strict)
-        try self.init(from: content, timeZone: timeZone, log: &log)
+        try self.init(from: content, log: &log)
     }
 
-    init(from content: String, timeZone: TimeZone, log: inout FeedIssueLog) throws {
-        guard let referenceMidnight = GTFSDateParsing.referenceMidnight(in: timeZone) else {
-            throw LSError.invalidFieldType
-        }
-        var identifiers = RowIdentifiers()
+    init(from content: String, log: inout FeedIssueLog) throws {
         var tripIDs = StringPool(), stopIDs = StringPool(), headSigns = StringPool()
         var sequences = SequenceReader(isLenient: log.isLenient)
         (headerFields, stopTimes) = try CSVByteReader.readTable(
             content, keys: [.tripID], expected: [.stopID, .stopSequenceNumber, .arrival, .departure], log: &log,
-            makeRow: { StopTime(id: identifiers.next(), timeZone: timeZone) },
+            makeRow: { StopTime() },
             assign: { stopTime, column, field, values, log in
-                func date() -> Date? {
-                    if let seconds = values.secondsSinceMidnight(field) {
-                        return referenceMidnight.addingTimeInterval(TimeInterval(seconds))
-                    }
+                func time() -> ServiceTime? {
+                    if let time = values.time(field) { return time }
                     if !values.isBlank(field) {
                         log.record(.invalidValue, column: column.rawValue, value: values.string(field))
                     }
@@ -195,17 +219,17 @@ public struct StopTimes: Identifiable, Sendable {
                 switch column {
                 case .tripID: stopTime.tripID = tripIDs.string(field, in: values)
                 case .stopID: stopTime.stopID = stopIDs.string(field, in: values)
-                case .arrival: stopTime.arrival = date()
-                case .departure: stopTime.departure = date()
+                case .arrival: stopTime.arrival = time()
+                case .departure: stopTime.departure = time()
                 case .stopSequenceNumber: try sequences.read(field, column, values, &log)
                 case .stopHeadingSign:
                     stopTime.stopHeadingSign = field.range.isEmpty ? nil : headSigns.string(field, in: values)
-                case .pickupType: stopTime.pickupType = values.integer(field)
-                case .dropOffType: stopTime.dropOffType = values.integer(field)
-                case .continuousPickup: stopTime.continuousPickup = values.integer(field)
-                case .continuousDropOff: stopTime.continuousDropOff = values.integer(field)
+                case .pickupType: stopTime.pickupType = values.code(field, column, &log)
+                case .dropOffType: stopTime.dropOffType = values.code(field, column, &log)
+                case .continuousPickup: stopTime.continuousPickup = values.code(field, column, &log)
+                case .continuousDropOff: stopTime.continuousDropOff = values.code(field, column, &log)
                 case .distanceTraveledForShape: stopTime.distanceTraveledForShape = values.double(field)
-                case .timePointType: stopTime.timePointType = values.integer(field)
+                case .timePointType: stopTime.timePointType = values.code(field, column, &log)
                 case .nonstandard: break
                 }
             },
@@ -214,8 +238,8 @@ public struct StopTimes: Identifiable, Sendable {
     }
 
     /// Initialize stop times dataset from file.
-    init(from url: URL, timeZone: TimeZone) throws {
-        try self.init(from: String(contentsOf: url, encoding: .utf8), timeZone: timeZone)
+    public init(from url: URL) throws {
+        try self.init(from: String(contentsOf: url, encoding: .utf8))
     }
 }
 

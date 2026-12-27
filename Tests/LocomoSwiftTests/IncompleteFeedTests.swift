@@ -69,12 +69,11 @@ struct IncompleteFeedTests {
         }
     }
 
-    @Test("Without an agency, stop times are in GMT")
+    @Test("Stop times do not depend on the agency")
     func missingAgency() async throws {
         let feed = try await load { try FileManager.default.removeItem(at: $0.appendingPathComponent("agency.txt")) }
         let first = try #require(feed.stopTimes?.stopTimes.first)
-        #expect(first.timeZone.secondsFromGMT() == 0)
-        #expect(first.arrival == GTFSDateParsing.referenceMidnight(in: .gmt)?.addingTimeInterval(8 * 3600))
+        #expect(first.arrival == ServiceTime(hour: 8, minute: 0))
     }
 
     @Test("A folder or archive without anything usable is an error")
@@ -208,20 +207,20 @@ struct IncompleteFeedTests {
     func invalidValues() async throws {
         let feed = try await load {
             try write("route_id,route_type,route_color\nR1,9999,red\nR2,,FF0000", to: "routes.txt", in: $0)
-            try write("service_id,date,exception_type\nA,20260101,1\nA,soon,1\nA,20260102,1", to: "calendar_dates.txt", in: $0)
+            try write("service_id,date,exception_type\nA,20260101,1\nA,soon,1\nA,20260102,2\nA,20260103,3", to: "calendar_dates.txt", in: $0)
             try write("agency_name,agency_url,agency_timezone\nA,https://a.fr,Paris\nB,https://b.fr,Europe/Paris", to: "agency.txt", in: $0)
         }
         #expect(feed.routes?.routes.map(\.type) == [.bus, .bus])
         #expect(feed.routes?.routes.map { $0.color == nil } == [true, false])
-        #expect(feed.calendarDates?.dates.map(\.date) == ["20260101", "20260102"].map { GTFSDateParsing.date($0) })
+        #expect(feed.calendarDates?.dates.map(\.date) == ["20260101", "20260102"].map { ServiceDate($0) })
         // The time zone comes from the other agency.
         #expect(feed.agencies?.map(\.timeZone.identifier) == ["Europe/Paris", "Europe/Paris"])
-        #expect(feed.stopTimes?.stopTimes.first?.timeZone.identifier == "Europe/Paris")
         #expect(feed.issues.map(\.description) == [
             "agency.txt:2: invalidValue agency_timezone \"Paris\"",
             "routes.txt:2: invalidValue route_type \"9999\" (2 times)",
             "routes.txt:2: invalidValue route_color \"red\"",
             "calendar_dates.txt:3: skippedRow date \"soon\"",
+            "calendar_dates.txt:5: skippedRow exception_type \"3\"",
         ])
     }
 

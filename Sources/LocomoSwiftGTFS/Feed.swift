@@ -142,9 +142,6 @@ public struct Feed: Identifiable, Sendable {
     /// }
     /// ```
     ///
-    /// Without a usable `agency.txt`, the time zone is unknown and stop times
-    /// are expressed in GMT.
-    ///
     /// - Parameters:
     ///   - url: A folder or a ZIP file on disk, or the address of a ZIP file.
     ///   - keepFiles: Whether to keep the downloaded file, in the temporary

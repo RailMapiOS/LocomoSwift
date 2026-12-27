@@ -55,24 +55,17 @@ struct FeedLoader: Sendable {
     typealias Loaded<Table> = (table: Table?, issues: [FeedIssue])
 
     func load() async throws -> Feed {
-        // Times depend on the time zone of the agency.
-        let agencies = try load("agency.txt", isRequired: true) { try Agencies(from: $0, log: &$1) }
-        guard let timeZone = agencies.table?.first?.timeZone ?? (mode == .lenient ? TimeZone(secondsFromGMT: 0) : nil) else {
-            throw LSError.missingRequiredFields
-        }
-
+        async let agencies = load("agency.txt", isRequired: true) { try Agencies(from: $0, log: &$1) }
         async let routes = load("routes.txt", isRequired: true) { try Routes(from: $0, log: &$1) }
         async let stops = load("stops.txt", isRequired: true) { try Stops(from: $0, log: &$1) }
         async let trips = load("trips.txt", isRequired: true) { try Trips(from: $0, log: &$1) }
-        async let stopTimes = load("stop_times.txt", isRequired: true) {
-            try StopTimes(from: $0, timeZone: timeZone, log: &$1)
-        }
+        async let stopTimes = load("stop_times.txt", isRequired: true) { try StopTimes(from: $0, log: &$1) }
         async let calendars = load("calendar.txt") { try ServiceCalendars(from: $0, log: &$1) }
         async let calendarDates = load("calendar_dates.txt") { try CalendarDates(from: $0, log: &$1) }
         async let shapes = load("shapes.txt") { try Shapes(from: $0, log: &$1) }
 
         var feed = Feed()
-        feed.agencies = agencies.table
+        feed.agencies = try await agencies.table
         feed.routes = try await routes.table
         feed.stops = try await stops.table
         feed.trips = try await trips.table
@@ -81,7 +74,9 @@ struct FeedLoader: Sendable {
         feed.calendarDates = try await calendarDates.table
         feed.shapes = try await shapes.table
 
-        feed.issues = agencies.issues
+        if mode == .strict, feed.agencies?.agencies.isEmpty != false { throw LSError.missingRequiredFields }
+
+        feed.issues = try await agencies.issues
         feed.issues += try await routes.issues
         feed.issues += try await stops.issues
         feed.issues += try await trips.issues

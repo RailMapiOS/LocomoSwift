@@ -20,63 +20,69 @@ public enum CalendarDatesField: String, Hashable, Sendable {
 
 // MARK: - CalendarDate
 
+/// What happens to a service on a given date.
+public enum ServiceExceptionType: UInt8, Hashable, Codable, Sendable {
+    /// The service runs, although its weekly pattern does not say so.
+    case added = 1
+    /// The service does not run, although its weekly pattern says so.
+    case removed = 2
+}
+
 /// Represents a service exception for a given date.
 public struct CalendarDate: Hashable, Identifiable, Sendable {
-    public var id: UUID
     public var serviceID: LSID
-    public var date: Date
-    public var exceptionType: Int
-    public var nonstandard: String? = nil
-    
-    public init(serviceID: String, date: Date, exceptionType: Int) {
-        self.id = UUID()
+    public var date: ServiceDate
+    public var exceptionType: ServiceExceptionType
+
+    /// A service, and the day of an exception to it.
+    public struct ID: Hashable, Sendable {
+        public let serviceID: LSID
+        public let date: ServiceDate
+
+        public init(serviceID: LSID, date: ServiceDate) {
+            self.serviceID = serviceID
+            self.date = date
+        }
+    }
+
+    public var id: ID { ID(serviceID: serviceID, date: date) }
+
+    public init(serviceID: LSID, date: ServiceDate, exceptionType: ServiceExceptionType) {
         self.serviceID = serviceID
         self.date = date
         self.exceptionType = exceptionType
     }
-    
-    fileprivate init(id: UUID) {
-        self.id = id
-        serviceID = ""
-        date = .distantPast
-        exceptionType = 0
+
+    fileprivate init() {
+        self.init(serviceID: "", date: .placeholder, exceptionType: .added)
     }
 
     /// Initializes from a GTFS file record.
     public init(from record: String, using headerFields: [CalendarDatesField]) throws {
-        self.init(id: UUID())
-        date = Date()
+        self.init()
         var log = FeedIssueLog(file: "calendar_dates.txt", mode: .strict)
-        var pools = Pools()
+        var serviceIDs = StringPool()
         try CSVByteReader.readRecord(record, count: headerFields.count) { index, field, values in
-            try assign(field, to: headerFields[index], values, &pools, &log)
+            try assign(field, to: headerFields[index], values, &serviceIDs, &log)
         }
-    }
-
-    /// Values that many rows have in common.
-    fileprivate struct Pools {
-        var serviceIDs = StringPool(), dates = DatePool()
     }
 
     /// Stores the value of one field.
     fileprivate mutating func assign(
         _ field: CSVByteReader.Field, to column: CalendarDatesField, _ values: CSVByteReader,
-        _ pools: inout Pools, _ log: inout FeedIssueLog
+        _ serviceIDs: inout StringPool, _ log: inout FeedIssueLog
     ) throws {
+        func reject() throws {
+            guard !log.skipsRow else { return }
+            try log.reject(.skippedRow, column: column.rawValue, value: values.string(field), error: LSError.invalidFieldType)
+        }
         switch column {
-        case .serviceID: serviceID = pools.serviceIDs.string(field, in: values)
+        case .serviceID: serviceID = serviceIDs.string(field, in: values)
         case .date:
-            if let date = pools.dates.date(field, in: values) {
-                self.date = date
-            } else if !log.skipsRow {
-                try log.reject(.skippedRow, column: column.rawValue, value: values.string(field), error: LSError.invalidFieldType)
-            }
+            if let day = values.day(field) { date = day } else { try reject() }
         case .exceptionType:
-            if let type = values.integer(field) {
-                exceptionType = type
-            } else {
-                log.record(.invalidValue, column: column.rawValue, value: values.string(field))
-            }
+            let type = values.integer(field).flatMap(UInt8.init(exactly:)).flatMap(ServiceExceptionType.init)
+            if let type { exceptionType = type } else { try reject() }
         case .nonstandard: break
         }
     }
@@ -124,12 +130,11 @@ public struct CalendarDates: Identifiable, RandomAccessCollection, Sendable {
     }
 
     init(from content: String, log: inout FeedIssueLog) throws {
-        var identifiers = RowIdentifiers()
-        var pools = CalendarDate.Pools()
+        var serviceIDs = StringPool()
         (headerFields, dates) = try CSVByteReader.readTable(
-            content, keys: [.serviceID, .date], expected: [.exceptionType], log: &log,
-            makeRow: { CalendarDate(id: identifiers.next()) },
-            assign: { try $0.assign($2, to: $1, $3, &pools, &$4) }
+            content, keys: [.serviceID, .date, .exceptionType], expected: [], log: &log,
+            makeRow: { CalendarDate() },
+            assign: { try $0.assign($2, to: $1, $3, &serviceIDs, &$4) }
         )
     }
 

@@ -3,6 +3,31 @@
 This project follows [Semantic Versioning](https://semver.org).
 Earlier versions are described on the [releases page](https://github.com/RailMapiOS/LocomoSwift/releases).
 
+## 2.0.0 (unreleased)
+
+### Added
+
+- `ServiceTime`, a time in a service day, which may go beyond 24 hours. `date(on:in:)` gives the actual moment, clock changes included.
+- `ServiceDate`, a day without a time or a time zone.
+- `Feed.activeServices(on:)` lists the services that run on a day, from `calendar.txt` and `calendar_dates.txt`.
+
+### Changed
+
+- **Breaking:** `StopTime.arrival` and `.departure` are a `ServiceTime` instead of a `Date` on 2000-01-01. `StopTime.timeZone` is gone, and `StopTimes(from:)` no longer takes a time zone.
+- **Breaking:** `CalendarDate.date`, `ServiceCalendar.startDate`, and `.endDate` are a `ServiceDate`. They used to be midnight in the time zone of the device, so a server and a phone could disagree on the day.
+- **Breaking:** `StopTime.pickupType`, `dropOffType`, `continuousPickup`, `continuousDropOff`, `timePointType`, and `CalendarDate.exceptionType` are enumerations instead of integers.
+- **Breaking:** `ShapePoint.latitude` and `.longitude` are no longer optional. A point without coordinates is left out, and listed in `feed.issues`. So is a calendar exception of an unknown type.
+- **Breaking:** the `id` of a `StopTime`, `ShapePoint`, or `CalendarDate` comes from its GTFS identifiers instead of a random `UUID`, and two of them are equal when all their fields are.
+
+### Removed
+
+- **Breaking:** the `nonstandard` property of `StopTime`, `ShapePoint`, and `CalendarDate`, which was never filled.
+- **Breaking:** `StopTime.realtimeArrivalDelay`, `realtimeDepartureDelay`, `predictedArrival`, and `predictedDeparture`, which always answered that there was no delay.
+
+### Performance
+
+- A stop time takes 88 bytes instead of 232, a shape point 48 instead of 104. Loading the TaM Montpellier feed (745,000 stop times) takes 155 MB of memory instead of 261, and 0.13 seconds instead of 0.26 on an Apple M2.
+
 ## 1.5.0 — 2026-12-27
 
 ### Added

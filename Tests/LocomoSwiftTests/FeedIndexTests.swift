@@ -36,8 +36,8 @@ struct FeedIndexTests {
         T1,A,1
         T2,B,2
         T1,B,2
-        """, timeZone: .gmt)
-        let shapes = try Shapes(from: "shape_id,shape_pt_sequence\nX,2\nY,1\nX,1\n")
+        """)
+        let shapes = try Shapes(from: "shape_id,shape_pt_sequence,shape_pt_lat,shape_pt_lon\nX,2,48,2\nY,1,48,2\nX,1,48,2\n")
         let index = FeedIndex(try Feed(stopTimes: stopTimes, shapes: shapes))
 
         #expect(index.stopTimes(forTrip: "T1").map(\.stopID) == ["A", "B", "C"])
@@ -57,10 +57,10 @@ struct FeedIndexTests {
         let stopTimes = try #require(feed.stopTimes?.stopTimes)
         for trip in try #require(feed.trips).trips.prefix(50) {
             let expected = stopTimes.filter { $0.tripID == trip.tripID }.sorted { $0.stopSequenceNumber < $1.stopSequenceNumber }
-            #expect(index.stopTimes(forTrip: trip.tripID).map(\.id) == expected.map(\.id))
+            #expect(index.stopTimes(forTrip: trip.tripID) == expected)
         }
         for stop in try #require(feed.stops).stops.prefix(50) {
-            #expect(index.stopTimes(atStop: stop.stopID).map(\.id) == stopTimes.filter { $0.stopID == stop.stopID }.map(\.id))
+            #expect(index.stopTimes(atStop: stop.stopID) == stopTimes.filter { $0.stopID == stop.stopID })
         }
     }
 }

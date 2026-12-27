@@ -66,9 +66,15 @@ let feed = try await Feed(from: source)
 - ``Trips``
 - ``StopTime``
 - ``StopTimes``
+- ``BoardingType``
+- ``ContinuousBoarding``
+- ``TimePointType``
+- ``ServiceTime``
+- ``ServiceDate``
 - ``ServiceCalendar``
 - ``ServiceCalendars``
 - ``CalendarDate``
+- ``ServiceExceptionType``
 - ``CalendarDates``
 - ``ShapePoint``
 - ``Shapes``

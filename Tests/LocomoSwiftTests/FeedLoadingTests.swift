@@ -53,13 +53,11 @@ struct FeedLoadingTests {
         }
     }
 
-    @Test("Stop time arrival and departure are decoded into Date values in the agency timezone")
-    func stopTimesDecodeIntoDates() async throws {
+    @Test("Every stop time has an arrival and a departure")
+    func stopTimesHaveTimes() async throws {
         let feed = try await Feed(contentsOfURL: Fixtures.miniGTFSFolderURL)
         let stopTimes = try #require(feed.stopTimes)
         #expect(stopTimes.stopTimes.allSatisfy { $0.arrival != nil })
         #expect(stopTimes.stopTimes.allSatisfy { $0.departure != nil })
-        let first = try #require(stopTimes.stopTimes.first { $0.tripID == "T1" && $0.stopID == "S1" })
-        #expect(first.timeZone.identifier == "Europe/Paris")
     }
 }

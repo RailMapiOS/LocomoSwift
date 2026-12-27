@@ -219,8 +219,24 @@ struct CSVByteReader {
         Int(string(field).trimmingCharacters(in: .whitespaces))
     }
 
-    func secondsSinceMidnight(_ field: Field) -> Int? {
-        GTFSDateParsing.secondsSinceMidnight(UnsafeBufferPointer(rebasing: bytes[field.range]))
+    func time(_ field: Field) -> ServiceTime? {
+        ServiceTime(utf8: UnsafeBufferPointer(rebasing: bytes[field.range]))
+    }
+
+    func day(_ field: Field) -> ServiceDate? {
+        guard field.range.count == 8, let number = integer(field) else { return ServiceDate(string(field)) }
+        return ServiceDate(number: number)
+    }
+
+    /// Reads a numeric code. An unknown one is reported and read as `nil`, in
+    /// both modes.
+    func code<Code: RawRepresentable<UInt8>>(
+        _ field: Field, _ column: some RawRepresentable<String>, _ log: inout FeedIssueLog
+    ) -> Code? {
+        if isBlank(field) { return nil }
+        if let code = integer(field).flatMap(UInt8.init(exactly:)).flatMap(Code.init(rawValue:)) { return code }
+        log.record(.invalidValue, column: column.rawValue, value: string(field))
+        return nil
     }
 
     /// Parses a field that may be blank. A value that `parse` refuses is
@@ -417,7 +433,7 @@ struct SequenceReader {
         _ field: CSVByteReader.Field, _ column: some RawRepresentable<String>,
         _ values: CSVByteReader, _ log: inout FeedIssueLog
     ) throws {
-        value = values.integer(field).flatMap(UInt.init(exactly:))
+        value = values.integer(field).flatMap(UInt32.init(exactly:)).map(UInt.init)
         if value == nil {
             try log.reject(.invalidValue, column: column.rawValue, value: values.string(field), error: LSAssignError.invalidValue)
         }
@@ -430,23 +446,6 @@ struct SequenceReader {
         let number = value ?? (last?.group == group ? last!.value &+ 1 : 0)
         last = (group, number)
         return number
-    }
-}
-
-/// Parses `YYYYMMDD` dates, computing each distinct day once.
-struct DatePool {
-    private var dates: [Int: Date] = [:]
-    private var last: (key: Int, date: Date)?
-
-    mutating func date(_ field: CSVByteReader.Field, in reader: CSVByteReader) -> Date? {
-        guard field.range.count == 8, let key = reader.integer(field) else {
-            return GTFSDateParsing.date(reader.string(field))
-        }
-        if let last, last.key == key { return last.date }
-        guard let date = dates[key] ?? GTFSDateParsing.date(reader.string(field)) else { return nil }
-        dates[key] = date
-        last = (key, date)
-        return date
     }
 }
 
