@@ -5,12 +5,22 @@
 
 import Foundation
 
-/// A problem found while loading a feed, and worked around.
+/// A problem found while loading a feed.
 ///
 /// Published feeds are often incomplete. Rather than rejecting a whole feed for
 /// one bad row, loading keeps everything it can read and lists the rest in
 /// ``Feed/issues``. Similar problems are grouped: ``count`` tells how many times
 /// one occurred, while ``line`` and ``value`` describe the first occurrence.
+///
+/// In strict mode, nothing is worked around: the first issue is thrown.
+///
+/// ```swift
+/// do {
+///     let feed = try await Feed(contentsOfURL: url, mode: .strict)
+/// } catch let issue as FeedIssue {
+///     print(issue.file, issue.line ?? 0, issue.column ?? "")
+/// }
+/// ```
 public struct FeedIssue: Hashable, Sendable {
 
     /// What went wrong, and what was done about it.
@@ -44,6 +54,8 @@ public struct FeedIssue: Hashable, Sendable {
     public internal(set) var line: Int?
     /// The value found at the first occurrence.
     public let value: String?
+    /// Why a file or a row could not be read, if ``kind`` does not say it all.
+    public let reason: String?
     /// How many times the problem occurred.
     public internal(set) var count = 1
 }
@@ -54,6 +66,12 @@ extension FeedIssue: CustomStringConvertible {
         if let column { text += " \(column)" }
         if let value { text += " \"\(value)\"" }
         return count > 1 ? "\(text) (\(count) times)" : text
+    }
+}
+
+extension FeedIssue: LocalizedError {
+    public var errorDescription: String? {
+        reason.map { "\(description): \($0)" } ?? description
     }
 }
 
@@ -76,24 +94,35 @@ struct FeedIssueLog {
         isLenient = mode == .lenient
     }
 
-    /// Throws `error` in strict mode, or records the issue and goes on.
+    /// Throws the issue in strict mode, or records it and goes on.
     mutating func reject(
-        _ kind: FeedIssue.Kind, column: String? = nil, value: String? = nil, error: any Error
+        _ kind: FeedIssue.Kind, column: String? = nil, value: String? = nil, reason: (any Error)? = nil
     ) throws {
-        guard isLenient else { throw error }
+        guard isLenient else { throw issue(kind, column, value, reason) }
         if kind == .skippedRow { skipsRow = true }
-        record(kind, column: column, value: value)
+        record(kind, column: column, value: value, reason: reason)
     }
 
     /// Records an issue that is tolerated in both modes.
-    mutating func record(_ kind: FeedIssue.Kind, column: String? = nil, value: String? = nil) {
+    mutating func record(
+        _ kind: FeedIssue.Kind, column: String? = nil, value: String? = nil, reason: (any Error)? = nil
+    ) {
         if kind == .invalidValue { rowHasInvalidValue = true }
         if let index = issues.firstIndex(where: { $0.kind == kind && $0.column == column }) {
             issues[index].count += 1
         } else {
-            issues.append(FeedIssue(kind: kind, file: file, column: column, line: nil, value: value.map { String($0.prefix(80)) }))
+            issues.append(issue(kind, column, value, reason))
             unlocated = (unlocated?.lowerBound ?? issues.count - 1)..<issues.count
         }
+    }
+
+    private func issue(
+        _ kind: FeedIssue.Kind, _ column: String?, _ value: String?, _ reason: (any Error)?
+    ) -> FeedIssue {
+        FeedIssue(
+            kind: kind, file: file, column: column, line: nil,
+            value: value.map { String($0.prefix(80)) }, reason: reason?.localizedDescription
+        )
     }
 
     mutating func beginRow() {

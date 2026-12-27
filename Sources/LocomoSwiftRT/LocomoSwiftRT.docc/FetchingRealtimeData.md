@@ -65,6 +65,26 @@ for update in updates {
 }
 ```
 
+### Combining Updates With the Schedule
+
+Trip updates only hold what changed, and each provider writes them in its own way: some give delays and others times, many do not give the day, and the next stops of a late trip are often left out. ``LiveFeedIndex`` works this out and gives complete departures:
+
+```swift
+let index = FeedIndex(feed)
+let live = index.applying(try await manager.fetchTripUpdates(from: .sncfTER))
+
+let today = ServiceDate(.now, in: feed.agency?.timeZone ?? .current)
+for departure in live.departures(atStop: stopID, on: today) where departure.status != .canceled {
+    print(departure.departure ?? "?", departure.departureDelay ?? 0)
+}
+
+let journey = live.stopTimes(forTrip: tripID, on: today)
+```
+
+``LiveStopTime/estimatedDeparture`` is `nil` when there is no prediction, while ``LiveStopTime/departure`` falls back on the schedule. Keep the index, and apply each new set of updates to it.
+
+If a provider gives both a time and a delay, the time is used, unless they contradict each other. If most updates end up in ``LiveFeedIndex/unmatchedUpdates``, the realtime feed was made for another version of the schedule.
+
 ### DUPLICATED / REPLACEMENT Trips
 
 When a producer adds an extra trip on top of the schedule, the trip's ``RealtimeTripUpdate/trip`` carries `scheduleRelationship == .duplicated` (or `.new`, `.replacement`) and the details land in ``RealtimeTripUpdate/tripProperties``:

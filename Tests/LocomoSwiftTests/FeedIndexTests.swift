@@ -36,9 +36,9 @@ struct FeedIndexTests {
         T1,A,1
         T2,B,2
         T1,B,2
-        """, timeZone: .gmt)
-        let shapes = try Shapes(from: "shape_id,shape_pt_sequence\nX,2\nY,1\nX,1\n")
-        let index = FeedIndex(try Feed(stopTimes: stopTimes, shapes: shapes))
+        """)
+        let shapes = try Shapes(from: "shape_id,shape_pt_sequence,shape_pt_lat,shape_pt_lon\nX,2,48,2\nY,1,48,2\nX,1,48,2\n")
+        let index = FeedIndex(Feed(stopTimes: stopTimes, shapes: shapes))
 
         #expect(index.stopTimes(forTrip: "T1").map(\.stopID) == ["A", "B", "C"])
         #expect(index.stopTimes(atStop: "B").map(\.tripID) == ["T2", "T1"])
@@ -46,21 +46,21 @@ struct FeedIndexTests {
     }
 
     @Test("An empty feed gives an empty index")
-    func emptyFeed() throws {
-        #expect(FeedIndex(try Feed()).stopTimes(forTrip: "T1").isEmpty)
+    func emptyFeed() {
+        #expect(FeedIndex(Feed()).stopTimes(forTrip: "T1").isEmpty)
     }
 
     @Test("The index agrees with filtering on the bundled SNCF export")
     func agreesWithFiltering() async throws {
         let feed = try await Feed(contentsOfURL: try #require(Fixtures.sncfZipURL))
         let index = FeedIndex(feed)
-        let stopTimes = try #require(feed.stopTimes?.stopTimes)
-        for trip in try #require(feed.trips).trips.prefix(50) {
+        let stopTimes = feed.stopTimes
+        for trip in feed.trips.trips.prefix(50) {
             let expected = stopTimes.filter { $0.tripID == trip.tripID }.sorted { $0.stopSequenceNumber < $1.stopSequenceNumber }
-            #expect(index.stopTimes(forTrip: trip.tripID).map(\.id) == expected.map(\.id))
+            #expect(index.stopTimes(forTrip: trip.tripID) == expected)
         }
-        for stop in try #require(feed.stops).stops.prefix(50) {
-            #expect(index.stopTimes(atStop: stop.stopID).map(\.id) == stopTimes.filter { $0.stopID == stop.stopID }.map(\.id))
+        for stop in feed.stops.stops.prefix(50) {
+            #expect(index.stopTimes(atStop: stop.stopID) == stopTimes.filter { $0.stopID == stop.stopID })
         }
     }
 }

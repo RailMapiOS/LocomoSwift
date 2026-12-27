@@ -45,17 +45,17 @@ struct CSVByteReaderTests {
     @Test("Stop times decode quoted and padded values, and reject a bad sequence")
     func stopTimeValues() throws {
         let header = "\"trip_id\",\"arrival_time\",\"stop_id\",\"stop_sequence\",\"stop_headsign\",\"pickup_type\",\"shape_dist_traveled\""
-        let stopTimes = try StopTimes(from: "\(header)\n\"T\",\"25:30:00\",\"S\",\"7\",\"Gare \"\"Nord\"\"\",\"1\",\"0.5\"\nT, 08:00:00 ,S, 8 ,,,", timeZone: .gmt).stopTimes
+        let stopTimes = try StopTimes(from: "\(header)\n\"T\",\"25:30:00\",\"S\",\"7\",\"Gare \"\"Nord\"\"\",\"1\",\"0.5\"\nT, 08:00:00 ,S, 8 ,,,").stopTimes
         #expect(stopTimes.map(\.stopSequenceNumber) == [7, 8])
         #expect(stopTimes.map(\.stopHeadingSign) == ["Gare \"Nord\"", nil])
-        #expect(stopTimes.map(\.pickupType) == [1, nil])
+        #expect(stopTimes.map(\.pickupType) == [.notAvailable, nil])
         #expect(stopTimes.map(\.distanceTraveledForShape) == [0.5, nil])
-        #expect(stopTimes[0].arrival == GTFSDateParsing.referenceMidnight(in: .gmt)?.addingTimeInterval(91_800))
-        #expect(stopTimes[1].arrival == GTFSDateParsing.referenceMidnight(in: .gmt)?.addingTimeInterval(28_800))
+        #expect(stopTimes[0].arrival == ServiceTime(hour: 25, minute: 30))
+        #expect(stopTimes[1].arrival == ServiceTime(hour: 8, minute: 0))
 
-        for sequence in ["", "-1", "x", "99999999999999999999"] {
+        for sequence in ["", "-1", "x", "4294967296", "99999999999999999999"] {
             #expect(throws: (any Error).self) {
-                try StopTimes(from: "trip_id,stop_sequence\nT,\(sequence)", timeZone: .gmt)
+                try StopTimes(from: "trip_id,stop_sequence\nT,\(sequence)")
             }
         }
     }
@@ -63,17 +63,12 @@ struct CSVByteReaderTests {
     @Test("Shapes decode coordinates, and reject invalid ones")
     func shapeValues() throws {
         let header = "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence,shape_dist_traveled"
-        let points = try Shapes(from: "\(header)\nX,48.8584,-2.2945,1,\nX,, ,2,1.5").points
-        #expect(points.map(\.latitude) == [48.8584, nil])
-        #expect(points.map(\.longitude) == [-2.2945, nil])
+        let points = try Shapes(from: "\(header)\nX,48.8584,-2.2945,1,\nX,48.85,2.29,2,1.5").points
+        #expect(points.map(\.latitude) == [48.8584, 48.85])
+        #expect(points.map(\.longitude) == [-2.2945, 2.29])
         #expect(points.map(\.distanceTraveled) == [nil, 1.5])
-        #expect(throws: (any Error).self) { try Shapes(from: "\(header)\nX,north,2,1,") }
-    }
-
-    @Test("Row identifiers are unique within and between files")
-    func identifiers() {
-        var first = RowIdentifiers(), second = RowIdentifiers()
-        let ids = (0..<70_000).map { _ in first.next() } + (0..<10).map { _ in second.next() }
-        #expect(Set(ids).count == ids.count)
+        for row in ["X,north,2,1,", "X,,2,1,", "X,48, ,1,"] {
+            #expect(throws: (any Error).self) { try Shapes(from: "\(header)\n\(row)") }
+        }
     }
 }

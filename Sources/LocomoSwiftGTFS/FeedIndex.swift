@@ -21,9 +21,13 @@ import Foundation
 public struct FeedIndex: Sendable {
     private let routes: [LSID: Route]
     private let stops: [LSID: Stop]
-    private let trips: [LSID: Trip]
+    package let trips: [LSID: Trip]
     private let stopTimes: [StopTime]
     private let shapePoints: [ShapePoint]
+    private let serviceCalendars: ServiceCalendars
+    private let calendarDates: CalendarDates
+    /// The time zone of stop times. All the agencies of a feed share it.
+    package let timeZone: TimeZone
 
     // Producers usually keep the rows of a trip or a shape together, so runs of
     // rows are far more compact than row numbers.
@@ -32,11 +36,14 @@ public struct FeedIndex: Sendable {
     private let pointsByShape: [LSID: [Range<Int>]]
 
     public init(_ feed: Feed) {
-        routes = Self.firstByID(feed.routes?.routes ?? [], \.routeID)
-        stops = Self.firstByID(feed.stops?.stops ?? [], \.stopID)
-        trips = Self.firstByID(feed.trips?.trips ?? [], \.tripID)
-        stopTimes = feed.stopTimes?.stopTimes ?? []
-        shapePoints = feed.shapes?.points ?? []
+        routes = Self.firstByID(feed.routes.routes, \.routeID)
+        stops = Self.firstByID(feed.stops.stops, \.stopID)
+        trips = Self.firstByID(feed.trips.trips, \.tripID)
+        stopTimes = feed.stopTimes.stopTimes
+        shapePoints = feed.shapes.points
+        serviceCalendars = feed.serviceCalendars
+        calendarDates = feed.calendarDates
+        timeZone = feed.agency?.timeZone ?? TimeZone(secondsFromGMT: 0)!
         stopTimesByTrip = Self.runs(in: stopTimes, \.tripID)
         stopTimesByStop = Self.runs(in: stopTimes, \.stopID)
         pointsByShape = Self.runs(in: shapePoints, \.shapeID)
@@ -62,6 +69,11 @@ public struct FeedIndex: Sendable {
     /// The points of a shape, in travel order.
     public func points(forShape id: LSID) -> [ShapePoint] {
         Self.rows(pointsByShape[id], of: shapePoints).sorted { $0.sequence < $1.sequence }
+    }
+
+    /// The services that run on a day. See ``Feed/activeServices(on:)``.
+    package func activeServices(on day: ServiceDate) -> Set<LSID> {
+        Feed(calendarDates: calendarDates, serviceCalendars: serviceCalendars).activeServices(on: day)
     }
 
     // MARK: Building

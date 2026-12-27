@@ -12,7 +12,6 @@ import LocomoSwift
 
 @Suite("Feed Robustness")
 struct FeedRobustnessTests {
-    private let paris = TimeZone(identifier: "Europe/Paris")!
     private let stopTimesHeader = "trip_id,arrival_time,departure_time,stop_id,stop_sequence"
 
     // MARK: CSV
@@ -42,37 +41,34 @@ struct FeedRobustnessTests {
 
     // MARK: Stop times
 
-    @Test("Times map to the reference day, rolling over after midnight", arguments: [
+    @Test("Times count from the start of the service day, beyond 24 hours if needed", arguments: [
         ("08:05:09", 29_109), ("8:05:09", 29_109), ("8:5:9", 29_109), ("00:00:00", 0),
         ("24:00:00", 86_400), ("25:30:00", 91_800),
     ])
     func times(raw: String, seconds: Int) throws {
-        let stopTime = try #require(try StopTimes(from: "\(stopTimesHeader)\nT,\(raw),\(raw),S,1", timeZone: paris).stopTimes.first)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = paris
-        let midnight = try #require(calendar.date(from: DateComponents(year: 2000, month: 1, day: 1)))
-        #expect(stopTime.arrival == midnight.addingTimeInterval(TimeInterval(seconds)))
+        let stopTime = try #require(try StopTimes(from: "\(stopTimesHeader)\nT,\(raw),\(raw),S,1").stopTimes.first)
+        #expect(stopTime.arrival?.seconds == seconds)
         #expect(stopTime.departure == stopTime.arrival)
     }
 
     @Test("Missing or malformed times are nil", arguments: ["", "8h05", "08:60:00", "08:05", "-1:00:00"])
     func invalidTimes(raw: String) {
-        #expect(GTFSDateParsing.secondsSinceMidnight(raw.utf8) == nil)
+        #expect(ServiceTime(raw) == nil)
     }
 
     @Test("Unknown columns are ignored and optional columns are decoded")
     func stopTimeColumns() throws {
         let csv = "\(stopTimesHeader),shape_dist_traveled,timepoint,local_zone_id\nT,08:00:00,08:00:00,S,1,12.5,1,Z\nT,09:00:00,09:00:00,S,2,,,"
-        let stopTimes = try StopTimes(from: csv, timeZone: paris).stopTimes
+        let stopTimes = try StopTimes(from: csv).stopTimes
         #expect(stopTimes.map(\.distanceTraveledForShape) == [12.5, nil])
-        #expect(stopTimes.map(\.timePointType) == [1, nil])
+        #expect(stopTimes.map(\.timePointType) == [.exact, nil])
         #expect(stopTimes[0] != stopTimes[1], "a loop trip visits the same stop twice")
     }
 
     @Test("The bundled SNCF export loads with every stop time dated")
     func sncfExport() async throws {
         let feed = try await Feed(contentsOfURL: try #require(Fixtures.sncfZipURL))
-        let stopTimes = try #require(feed.stopTimes?.stopTimes)
+        let stopTimes = feed.stopTimes
         #expect(stopTimes.count == 22_604)
         #expect(stopTimes.allSatisfy { $0.arrival != nil && $0.departure != nil })
     }
@@ -83,7 +79,7 @@ struct FeedRobustnessTests {
     func stopFields() throws {
         let stop = try #require(try Stops(from: "stop_id,stop_lat,stop_lon,location_type,wheelchair_boarding\nS1,48.8,2.3,1,2").stops.first)
         #expect(stop.locationType == .station)
-        #expect(stop.accessibility == Accessibility.none)
+        #expect(stop.accessibility == .notAccessible)
         #expect(stop == stop)
     }
 
@@ -107,11 +103,10 @@ struct FeedRobustnessTests {
 
     @Test("GTFS dates reject impossible days")
     func dates() throws {
-        let leapDay = try #require(GTFSDateParsing.date("20240229"))
-        let components = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour], from: leapDay)
-        #expect(components == DateComponents(year: 2024, month: 2, day: 29, hour: 0))
+        let leapDay = try #require(ServiceDate("20240229"))
+        #expect(leapDay.year == 2024 && leapDay.month == 2 && leapDay.day == 29)
         for invalid in ["20230229", "20241301", "20240100", "2024-1-1", "", "2024010"] {
-            #expect(GTFSDateParsing.date(invalid) == nil)
+            #expect(ServiceDate(invalid) == nil)
         }
     }
 
@@ -126,8 +121,8 @@ struct FeedRobustnessTests {
         #expect(week.serviceID == "WEEK")
         #expect([week.monday, week.tuesday, week.wednesday, week.thursday, week.friday, week.saturday, week.sunday]
                 == [true, true, true, true, true, false, false])
-        #expect(week.startDate == GTFSDateParsing.date("20260101"))
-        #expect(week.endDate == GTFSDateParsing.date("20261231"))
+        #expect(week.startDate == ServiceDate("20260101"))
+        #expect(week.endDate == ServiceDate("20261231"))
     }
 
     @Test("calendar.txt rejects missing columns and invalid values", arguments: [
@@ -135,7 +130,7 @@ struct FeedRobustnessTests {
         "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,2,1,1,1,1,0,0,20260101,20261231",
     ])
     func invalidServiceCalendar(csv: String) {
-        #expect(throws: LSError.self) { try ServiceCalendars(from: csv) }
+        #expect(throws: FeedIssue.self) { try ServiceCalendars(from: csv) }
     }
 
     @Test("A folder needs calendar.txt or calendar_dates.txt, not both")
@@ -146,13 +141,13 @@ struct FeedRobustnessTests {
         try calendarCSV.write(to: calendarURL, atomically: true, encoding: .utf8)
 
         let both = try await Feed(contentsOfURL: dir)
-        #expect(both.serviceCalendars?.calendars.count == 1)
-        #expect(both.calendarDates?.dates.count == 2)
+        #expect(both.serviceCalendars.count == 1)
+        #expect(both.calendarDates.count == 2)
 
         try FileManager.default.removeItem(at: dir.appendingPathComponent("calendar_dates.txt"))
         let calendarOnly = try await Feed(contentsOfURL: dir)
-        #expect(calendarOnly.serviceCalendars?.calendars.count == 1)
-        #expect(calendarOnly.calendarDates == nil)
+        #expect(calendarOnly.serviceCalendars.count == 1)
+        #expect(calendarOnly.calendarDates.isEmpty)
 
         try FileManager.default.removeItem(at: calendarURL)
         await #expect(throws: (any Error).self) { try await Feed(contentsOfURL: dir, mode: .strict) }

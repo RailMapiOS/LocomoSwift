@@ -59,23 +59,6 @@ extension LSError: LocalizedError {
     }
 }
 
-/// - Tag: LSAssignError
-public enum LSAssignError: Error {
-    case invalidPath
-    case invalidValue
-}
-
-extension LSAssignError: LocalizedError {
-    public var errorDescription: String? {
-        switch self {
-        case .invalidPath:
-            return "Path is invalid"
-        case .invalidValue:
-            return "Could not value convert to target type"
-        }
-    }
-}
-
 /// - Tag: LSSomethingError
 public enum LSSomethingError: Error {
     case noDataRecordsFound
@@ -84,27 +67,31 @@ public enum LSSomethingError: Error {
 /// A struct representing a feed of transit data.
 ///
 /// A `Feed` contains various types of data related to agencies, routes, stops, trips, and more.
+///
+/// Each collection can be used like an array. It is empty when the feed does not
+/// have the file it comes from; ``issues`` tells if that file is a required one.
+///
 /// - Tag: Feed
 public struct Feed: Identifiable, Sendable {
     /// A unique identifier for the feed.
     public let id: UUID
     /// Agencies associated with the feed.
-    public var agencies: Agencies?
+    public var agencies: Agencies
     /// Routes associated with the feed.
-    public var routes: Routes?
+    public var routes: Routes
     /// Stops associated with the feed.
-    public var stops: Stops?
+    public var stops: Stops
     /// Trips associated with the feed.
-    public var trips: Trips?
+    public var trips: Trips
     /// Stop times associated with the feed.
-    public var stopTimes: StopTimes?
+    public var stopTimes: StopTimes
     /// Calendar dates associated with the feed.
-    public var calendarDates: CalendarDates?
+    public var calendarDates: CalendarDates
     /// Weekly service patterns from `calendar.txt`. A feed defines its services
     /// here, in ``calendarDates``, or in both.
-    public var serviceCalendars: ServiceCalendars?
-    /// Shapes associated with the feed (optional in GTFS).
-    public var shapes: Shapes?
+    public var serviceCalendars: ServiceCalendars
+    /// Shapes associated with the feed. Many feeds have none.
+    public var shapes: Shapes
 
     /// What was missing or unreadable when the feed was loaded, file by file.
     ///
@@ -126,7 +113,7 @@ public struct Feed: Identifiable, Sendable {
 
     /// The first agency found in the feed, if any.
     public var agency: Agency? {
-        return agencies?.first
+        return agencies.first
     }
 
     /// Loads a GTFS feed from a ZIP file or a folder.
@@ -142,9 +129,6 @@ public struct Feed: Identifiable, Sendable {
     /// }
     /// ```
     ///
-    /// Without a usable `agency.txt`, the time zone is unknown and stop times
-    /// are expressed in GMT.
-    ///
     /// - Parameters:
     ///   - url: A folder or a ZIP file on disk, or the address of a ZIP file.
     ///   - keepFiles: Whether to keep the downloaded file, in the temporary
@@ -152,9 +136,9 @@ public struct Feed: Identifiable, Sendable {
     ///   - mode: Whether to load what can be read, or to fail at the first
     ///     problem.
     ///
-    /// - Throws: An error if the feed cannot be downloaded or opened, if it
-    ///   contains nothing usable or, in strict mode, at the first problem that
-    ///   ``LoadingMode/strict`` does not tolerate.
+    /// - Throws: An ``LSError`` if the feed cannot be opened or contains nothing
+    ///   usable, or the error of the download. In strict mode, a ``FeedIssue``
+    ///   for the first problem that ``LoadingMode/strict`` does not tolerate.
     public init(contentsOfURL url: URL, keepFiles: Bool = false, mode: LoadingMode = .lenient) async throws {
         guard url.isFileURL else {
             self = try await Self.download(URLRequest(url: url), keepFiles: keepFiles, mode: mode)
@@ -195,14 +179,14 @@ public struct Feed: Identifiable, Sendable {
 
     /// Creates a feed from its parts.
     public init(
-        agencies: Agencies? = nil,
-        routes: Routes? = nil,
-        stops: Stops? = nil,
-        trips: Trips? = nil,
-        stopTimes: StopTimes? = nil,
-        calendarDates: CalendarDates? = nil,
-        shapes: Shapes? = nil,
-        serviceCalendars: ServiceCalendars? = nil
+        agencies: Agencies = Agencies([]),
+        routes: Routes = Routes([]),
+        stops: Stops = Stops([]),
+        trips: Trips = Trips([]),
+        stopTimes: StopTimes = StopTimes([]),
+        calendarDates: CalendarDates = CalendarDates([]),
+        shapes: Shapes = Shapes([]),
+        serviceCalendars: ServiceCalendars = ServiceCalendars([])
     ) {
         self.id = UUID()
         self.agencies = agencies
@@ -213,22 +197,5 @@ public struct Feed: Identifiable, Sendable {
         self.calendarDates = calendarDates
         self.shapes = shapes
         self.serviceCalendars = serviceCalendars
-    }
-
-    @available(*, deprecated, renamed: "init(agencies:routes:stops:trips:stopTimes:calendarDates:shapes:serviceCalendars:)")
-    public init(
-        agencices: Agencies?,
-        routes: Routes? = nil,
-        stops: Stops? = nil,
-        trips: Trips? = nil,
-        stopTimes: StopTimes? = nil,
-        calendarDates: CalendarDates? = nil,
-        shapes: Shapes? = nil,
-        serviceCalendars: ServiceCalendars? = nil
-    ) throws {
-        self.init(
-            agencies: agencices, routes: routes, stops: stops, trips: trips, stopTimes: stopTimes,
-            calendarDates: calendarDates, shapes: shapes, serviceCalendars: serviceCalendars
-        )
     }
 }

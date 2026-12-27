@@ -39,31 +39,48 @@ public enum TripField: String, Hashable, Sendable {
 
 // MARK: - Direction
 
+/// The direction of travel of a trip.
+///
+/// GTFS only says that trips of a route with different values travel in
+/// opposite directions. Which one is outbound is up to the agency.
+///
 /// - Tag: Direction
 public enum Direction: UInt, Hashable, Sendable {
-    case inbound = 0
-    case outbound = 1
+    case outbound = 0
+    case inbound = 1
+}
+
+// MARK: - BikesAllowed
+
+/// Whether bikes are allowed on a trip.
+public enum BikesAllowed: UInt, Hashable, Sendable {
+    case unknown = 0
+    /// The vehicle can take at least one bike.
+    case allowed = 1
+    case notAllowed = 2
 }
 
 // MARK: - Trip
 
 /// A representation of a single Trip record.
 public struct Trip: Hashable, Identifiable, Sendable {
-    public let id: UUID
+    /// The ``tripID``.
+    public var id: LSID { tripID }
     public var routeID: LSID = ""
     public var serviceID: LSID = ""
     public var tripID: LSID = ""
     public var headSign: String?
     public var shortName: String?
-    public var direction: String? // Fix!
     public var blockID: LSID?
     public var shapeID: LSID?
-    public var isAccessible: String? // Fix!
-    public var bikesAllowed: String? // Fix!
-    // public var scheduledTripID: LSID? // This is not in GTFS??
-    // public var dir: String? // This is not in GTFS??
-    public var nonstandard: String? = nil
-    
+    public var direction: Direction?
+    /// Whether the vehicle can take a passenger in a wheelchair.
+    public var accessibility: Accessibility?
+    public var bikesAllowed: BikesAllowed?
+
+    @available(*, unavailable, renamed: "accessibility")
+    public var isAccessible: Accessibility? { accessibility }
+
     public static let requiredFields: Set =
     [TripField.routeID, TripField.serviceID, TripField.tripID]
     
@@ -73,29 +90,33 @@ public struct Trip: Hashable, Identifiable, Sendable {
         tripID: LSID = "",
         headSign: String? = nil,
         shortName: String? = nil,
-        shapeID: String? = nil
+        shapeID: LSID? = nil,
+        blockID: LSID? = nil,
+        direction: Direction? = nil,
+        accessibility: Accessibility? = nil,
+        bikesAllowed: BikesAllowed? = nil
     ) {
-        self.id = UUID()
         self.routeID = routeID
         self.serviceID = serviceID
         self.tripID = tripID
         self.headSign = headSign
         self.shortName = shortName
         self.shapeID = shapeID
+        self.blockID = blockID
+        self.direction = direction
+        self.accessibility = accessibility
+        self.bikesAllowed = bikesAllowed
     }
     
-    fileprivate init(id: UUID) {
-        self.id = id
-    }
-
     public init(
         from record: String,
         using headers: [TripField]
     ) throws {
-        self.init(id: UUID())
+        self.init()
+        var log = FeedIssueLog(file: "trips.txt", mode: .strict)
         var pools = StringPools()
         try CSVByteReader.readRecord(record, count: headers.count) { index, field, values in
-            assign(field, to: headers[index], values, &pools)
+            assign(field, to: headers[index], values, &pools, &log)
         }
     }
 
@@ -107,7 +128,7 @@ public struct Trip: Hashable, Identifiable, Sendable {
     /// Stores the value of one field.
     fileprivate mutating func assign(
         _ field: CSVByteReader.Field, to column: TripField, _ values: CSVByteReader,
-        _ pools: inout StringPools
+        _ pools: inout StringPools, _ log: inout FeedIssueLog
     ) {
         switch column {
         case .routeID: routeID = pools.routeIDs.string(field, in: values)
@@ -115,25 +136,13 @@ public struct Trip: Hashable, Identifiable, Sendable {
         case .tripID: tripID = values.string(field)
         case .headSign: headSign = field.range.isEmpty ? nil : pools.headSigns.string(field, in: values)
         case .shortName: shortName = values.optionalString(field)
-        case .direction: direction = values.optionalString(field)
+        case .direction: direction = values.code(field, column, &log)
         case .blockID: blockID = values.optionalString(field)
         case .shapeID: shapeID = field.range.isEmpty ? nil : pools.shapeIDs.string(field, in: values)
-        case .isAccessible: isAccessible = values.optionalString(field)
-        case .bikesAllowed: bikesAllowed = values.optionalString(field)
+        case .isAccessible: accessibility = values.code(field, column, &log)
+        case .bikesAllowed: bikesAllowed = values.code(field, column, &log)
         case .nonstandard: break
         }
-    }
-}
-
-extension Trip: Equatable {
-    public static func == (lhs: Trip, rhs: Trip) -> Bool {
-        return
-        lhs.routeID == rhs.routeID &&
-        lhs.serviceID == rhs.serviceID &&
-        lhs.tripID == rhs.tripID &&
-        lhs.headSign == rhs.headSign &&
-        lhs.shortName == rhs.shortName &&
-        lhs.shapeID == rhs.shapeID
     }
 }
 
@@ -146,12 +155,15 @@ extension Trip: CustomStringConvertible {
 // MARK: - Trips
 
 /// - Tag: Trips
-public struct Trips: Identifiable, Sendable {
+public struct Trips: Identifiable, RandomAccessCollection, Sendable {
     public let id = UUID()
     public var headerFields = [TripField]()
     public var trips = [Trip]()
     
-    subscript(index: Int) -> Trip {
+    public var startIndex: Int { trips.startIndex }
+    public var endIndex: Int { trips.endIndex }
+
+    public subscript(index: Int) -> Trip {
         get {
             return trips[index]
         }
@@ -185,12 +197,11 @@ public struct Trips: Identifiable, Sendable {
     }
 
     init(from content: String, log: inout FeedIssueLog) throws {
-        var identifiers = RowIdentifiers()
         var pools = Trip.StringPools()
         (headerFields, trips) = try CSVByteReader.readTable(
             content, keys: [.tripID], expected: [.routeID, .serviceID], log: &log,
-            makeRow: { Trip(id: identifiers.next()) },
-            assign: { trip, column, field, values, _ in trip.assign(field, to: column, values, &pools) }
+            makeRow: { Trip() },
+            assign: { trip, column, field, values, log in trip.assign(field, to: column, values, &pools, &log) }
         )
     }
 
@@ -200,7 +211,7 @@ public struct Trips: Identifiable, Sendable {
     }
 }
 
-extension Trips: Sequence {
+extension Trips {
     public typealias Iterator = IndexingIterator<[Trip]>
     
     public func makeIterator() -> Iterator {

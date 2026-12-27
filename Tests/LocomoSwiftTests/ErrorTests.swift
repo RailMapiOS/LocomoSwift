@@ -23,12 +23,6 @@ struct ErrorTests {
         }
     }
 
-    @Test("LSAssignError exposes localized descriptions for both cases")
-    func lsAssignErrorDescriptions() {
-        #expect(LSAssignError.invalidPath.errorDescription == "Path is invalid")
-        #expect(LSAssignError.invalidValue.errorDescription == "Could not value convert to target type")
-    }
-
     @Test("Each RealtimeError case exposes a non-empty localized description")
     func realtimeErrorDescriptions() {
         let cases: [RealtimeError] = [

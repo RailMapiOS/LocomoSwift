@@ -219,8 +219,24 @@ struct CSVByteReader {
         Int(string(field).trimmingCharacters(in: .whitespaces))
     }
 
-    func secondsSinceMidnight(_ field: Field) -> Int? {
-        GTFSDateParsing.secondsSinceMidnight(UnsafeBufferPointer(rebasing: bytes[field.range]))
+    func time(_ field: Field) -> ServiceTime? {
+        ServiceTime(utf8: UnsafeBufferPointer(rebasing: bytes[field.range]))
+    }
+
+    func day(_ field: Field) -> ServiceDate? {
+        guard field.range.count == 8, let number = integer(field) else { return ServiceDate(string(field)) }
+        return ServiceDate(number: number)
+    }
+
+    /// Reads a numeric code. An unknown one is reported and read as `nil`, in
+    /// both modes.
+    func code<Code: RawRepresentable>(
+        _ field: Field, _ column: some RawRepresentable<String>, _ log: inout FeedIssueLog
+    ) -> Code? where Code.RawValue: FixedWidthInteger {
+        if isBlank(field) { return nil }
+        if let code = integer(field).flatMap(Code.RawValue.init(exactly:)).flatMap(Code.init(rawValue:)) { return code }
+        log.record(.invalidValue, column: column.rawValue, value: string(field))
+        return nil
     }
 
     /// Parses a field that may be blank. A value that `parse` refuses is
@@ -234,7 +250,7 @@ struct CSVByteReader {
         let text = trimmed(field)
         guard !text.isEmpty else { return nil }
         if let value = parse(text) { return value }
-        try log.reject(.invalidValue, column: column.rawValue, value: text, error: LSAssignError.invalidValue)
+        try log.reject(.invalidValue, column: column.rawValue, value: text)
         return nil
     }
 
@@ -278,11 +294,11 @@ extension CSVByteReader {
                 guard let header: [Column] = try reader.readHeader() else { return ([], []) }
                 columns = header
             } catch {
-                try log.reject(.unreadableFile, error: error)
+                try log.reject(.unreadableFile, reason: error)
                 return ([], [])
             }
             for column in keys where !columns.contains(column) {
-                try log.reject(.missingColumn, column: column.rawValue, error: LSError.missingRequiredFields)
+                try log.reject(.missingColumn, column: column.rawValue)
             }
             for column in expected where !columns.contains(column) {
                 log.record(.missingColumn, column: column.rawValue)
@@ -295,39 +311,44 @@ extension CSVByteReader {
             rows.reserveCapacity(reader.estimatedRecordCount)
             while reader.advanceToNextRecord() {
                 let start = reader.position
-                log.beginRow()
-                var row = makeRow()
-                var hasExtraValue = false
                 do {
-                    let count = try reader.readRecord { index, field in
-                        guard index < columns.count else {
-                            hasExtraValue = hasExtraValue || !values.isBlank(field)
-                            return
+                    log.beginRow()
+                    var row = makeRow()
+                    var hasExtraValue = false
+                    do {
+                        let count = try reader.readRecord { index, field in
+                            guard index < columns.count else {
+                                hasExtraValue = hasExtraValue || !values.isBlank(field)
+                                return
+                            }
+                            if isKey[index], values.isBlank(field) {
+                                try log.reject(.skippedRow, column: columns[index].rawValue)
+                            }
+                            try assign(&row, columns[index], field, values, &log)
                         }
-                        if isKey[index], values.isBlank(field) {
-                            try log.reject(.skippedRow, column: columns[index].rawValue, error: LSError.missingRequiredFields)
+                        if count != columns.count {
+                            let end = reader.position
+                            reader.skipLine(from: start) // A stray quote may have swallowed other lines.
+                            // An invalid value in a long row hints at an unquoted comma,
+                            // which shifts the other values into the wrong columns.
+                            let isUsable = reader.position == end && (count > columns.count
+                                ? !hasExtraValue && !log.rowHasInvalidValue
+                                : count >= minimumCount)
+                            try log.reject(isUsable ? .unevenRow : .skippedRow, reason: LSError.headerRecordMismatch)
                         }
-                        try assign(&row, columns[index], field, values, &log)
+                    } catch let error as LSError {
+                        try log.reject(.skippedRow, reason: error)
+                        reader.skipLine(from: start)
                     }
-                    if count != columns.count {
-                        let end = reader.position
-                        reader.skipLine(from: start) // A stray quote may have swallowed other lines.
-                        // An invalid value in a long row hints at an unquoted comma,
-                        // which shifts the other values into the wrong columns.
-                        let isUsable = reader.position == end && (count > columns.count
-                            ? !hasExtraValue && !log.rowHasInvalidValue
-                            : count >= minimumCount)
-                        try log.reject(isUsable ? .unevenRow : .skippedRow, error: LSError.headerRecordMismatch)
+                    if !log.skipsRow {
+                        finish(&row)
+                        rows.append(consume row)
                     }
-                } catch {
-                    try log.reject(.skippedRow, error: error)
-                    reader.skipLine(from: start)
+                    log.endRow { values.lineNumber(at: start) }
+                } catch var issue as FeedIssue {
+                    issue.line = values.lineNumber(at: start)
+                    throw issue
                 }
-                if !log.skipsRow {
-                    finish(&row)
-                    rows.append(consume row)
-                }
-                log.endRow { values.lineNumber(at: start) }
             }
             return (columns, rows)
         }
@@ -417,9 +438,9 @@ struct SequenceReader {
         _ field: CSVByteReader.Field, _ column: some RawRepresentable<String>,
         _ values: CSVByteReader, _ log: inout FeedIssueLog
     ) throws {
-        value = values.integer(field).flatMap(UInt.init(exactly:))
+        value = values.integer(field).flatMap(UInt32.init(exactly:)).map(UInt.init)
         if value == nil {
-            try log.reject(.invalidValue, column: column.rawValue, value: values.string(field), error: LSAssignError.invalidValue)
+            try log.reject(.invalidValue, column: column.rawValue, value: values.string(field))
         }
     }
 
@@ -430,39 +451,5 @@ struct SequenceReader {
         let number = value ?? (last?.group == group ? last!.value &+ 1 : 0)
         last = (group, number)
         return number
-    }
-}
-
-/// Parses `YYYYMMDD` dates, computing each distinct day once.
-struct DatePool {
-    private var dates: [Int: Date] = [:]
-    private var last: (key: Int, date: Date)?
-
-    mutating func date(_ field: CSVByteReader.Field, in reader: CSVByteReader) -> Date? {
-        guard field.range.count == 8, let key = reader.integer(field) else {
-            return GTFSDateParsing.date(reader.string(field))
-        }
-        if let last, last.key == key { return last.date }
-        guard let date = dates[key] ?? GTFSDateParsing.date(reader.string(field)) else { return nil }
-        dates[key] = date
-        last = (key, date)
-        return date
-    }
-}
-
-/// Makes unique row identifiers without asking the system for randomness on
-/// every row: one random `UUID` per file, with the row number in its last bytes.
-struct RowIdentifiers {
-    private let base = UUID().uuid
-    private var row: UInt32 = 0
-
-    mutating func next() -> UUID {
-        var uuid = base
-        uuid.12 = UInt8(truncatingIfNeeded: row >> 24)
-        uuid.13 = UInt8(truncatingIfNeeded: row >> 16)
-        uuid.14 = UInt8(truncatingIfNeeded: row >> 8)
-        uuid.15 = UInt8(truncatingIfNeeded: row)
-        row &+= 1
-        return UUID(uuid: uuid)
     }
 }

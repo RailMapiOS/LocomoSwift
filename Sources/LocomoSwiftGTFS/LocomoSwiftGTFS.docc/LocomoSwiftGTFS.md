@@ -39,6 +39,7 @@ let feed = try await Feed(from: source)
 - <doc:GettingStarted>
 - <doc:DataSourceConfiguration>
 - <doc:WorkingWithShapes>
+- <doc:MigratingTo2>
 
 ### Loading Feeds
 
@@ -62,13 +63,22 @@ let feed = try await Feed(from: source)
 - ``Routes``
 - ``Stop``
 - ``Stops``
+- ``Accessibility``
 - ``Trip``
 - ``Trips``
+- ``Direction``
+- ``BikesAllowed``
 - ``StopTime``
 - ``StopTimes``
+- ``BoardingType``
+- ``ContinuousBoarding``
+- ``TimePointType``
+- ``ServiceTime``
+- ``ServiceDate``
 - ``ServiceCalendar``
 - ``ServiceCalendars``
 - ``CalendarDate``
+- ``ServiceExceptionType``
 - ``CalendarDates``
 - ``ShapePoint``
 - ``Shapes``

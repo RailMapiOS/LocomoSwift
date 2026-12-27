@@ -17,7 +17,7 @@ import LocomoSwift
 let feed = try await Feed(from: .sncfTER)
 let updates = try await RealtimeManager().fetchTripUpdates(from: .sncfTER)
 
-print("\(feed.stops?.stops.count ?? 0) stops, \(updates.count) live trips")
+print("\(feed.stops.count) stops, \(updates.count) live trips")
 ```
 
 **Contents:** [Features](#features) · [Installation](#installation) · [Quick Start](#quick-start) · [Recipe: live delays at a station](#recipe-live-delays-at-a-station) · [GTFS support](#gtfs-data-support) · [Presets](#datasource-presets) · [Comparison](#how-it-compares) · [FAQ](#faq) · [Documentation](#documentation)
@@ -49,7 +49,7 @@ In your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.5.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0")
 ]
 ```
 
@@ -81,10 +81,10 @@ let url = URL(string: "https://example.com/gtfs.zip")!
 let otherFeed = try await Feed(contentsOfURL: url)
 
 // Access transit data
-feed.agencies?.forEach { print($0.name) }
-feed.routes?.forEach   { print($0.shortName ?? "?") }
-feed.stops?.forEach    { print($0.name ?? "Unnamed") }
-feed.shapes?.shapeIDs.forEach { print("Shape: \($0)") }
+for agency in feed.agencies { print(agency.name) }
+for route in feed.routes { print(route.shortName ?? "?") }
+for stop in feed.stops { print(stop.name ?? "Unnamed") }
+for shapeID in feed.shapes.shapeIDs { print("Shape: \(shapeID)") }
 ```
 
 ### Parse Without the Filesystem
@@ -103,7 +103,7 @@ S2,Bravo,48.8606,2.3376
 let stops = try Stops(from: csv)
 ```
 
-The same pattern works for `Agencies`, `Routes`, `Trips`, `StopTimes` (also takes a `timeZone:`), `ServiceCalendars`, `CalendarDates`, and `Shapes`.
+The same pattern works for `Agencies`, `Routes`, `Trips`, `StopTimes`, `ServiceCalendars`, `CalendarDates`, and `Shapes`.
 
 ### Fetch GTFS Realtime Data
 
@@ -153,26 +153,29 @@ if feed.header.incrementality == .differential {
 
 ### Recipe: Live Delays at a Station
 
-Join the static feed to realtime updates by trip ID to list the delayed trains at a station:
+Combine the static feed with realtime updates to list the departures from a station:
 
 ```swift
 import LocomoSwift
 
 let feed = try await Feed(from: .sncfTER)
 let updates = try await RealtimeManager().fetchTripUpdates(from: .sncfTER)
+let live = FeedIndex(feed).applying(updates)
 
-let stopIDs = Set(feed.stops?.filter { $0.name == "Rennes" }.map(\.stopID) ?? [])
-let index = FeedIndex(feed)
+let today = ServiceDate(.now, in: feed.agency?.timeZone ?? .current)
+let departures = feed.stops
+    .filter { $0.name == "Rennes" } // the station and its platforms
+    .flatMap { live.departures(atStop: $0.stopID, on: today) }
+    .sorted { ($0.departure ?? .distantFuture) < ($1.departure ?? .distantFuture) }
 
-for update in updates {
-    guard let tripID = update.trip.tripID, let trip = index.trip(tripID) else { continue }
-    for stop in update.stopTimeUpdates {
-        guard let stopID = stop.stopID, stopIDs.contains(stopID),
-              let delay = stop.departureDelay ?? stop.arrivalDelay, delay > 0 else { continue }
-        print("Train \(trip.headSign ?? tripID): +\(delay / 60) min")
-    }
+for departure in departures {
+    guard let time = departure.departure, time > .now else { continue }
+    let delay = Int(departure.departureDelay ?? 0) / 60
+    print(time, departure.trip?.headSign ?? departure.tripID, "+\(delay) min", departure.status)
 }
 ```
+
+Delays apply to the next stops of a trip, and canceled trips, skipped stops, platform changes, and added trips are taken into account. Keep the `FeedIndex`, and call `applying(_:)` again with each new set of updates.
 
 ### Create a Custom DataSource
 
@@ -206,7 +209,7 @@ import LocomoSwiftGTFS
 func boot(_ app: Application) async throws {
     app.get("feeds", "sncf", "stops") { req async throws -> [StopDTO] in
         let feed = try await Feed(from: .sncfTER)
-        return feed.stops?.stops.map(StopDTO.init) ?? []
+        return feed.stops.map(StopDTO.init)
     }
 }
 ```
@@ -379,23 +382,23 @@ Use the `.sncfTER` preset. It needs no API key.
 **Does it work on a server?**
 Yes. CI runs the tests on Linux x86_64 and ARM64, so it can be used from Vapor or any server-side Swift app.
 
-**Why is a stop time dated 2000-01-01?**
-GTFS times belong to a service day, not a calendar date. `StopTime.arrival` and `.departure` use 2000-01-01 as a reference day, and times past midnight such as `25:30:00` fall on 2000-01-02.
+**How do I get the date of a stop time?**
+GTFS times belong to a service day: 1:30 AM on last night's train is `25:30:00`. `StopTime.arrival` and `.departure` are therefore a `ServiceTime`, not a `Date`. Call `stopTime.departure?.date(on: day, in: agency.timeZone)`, which takes clock changes into account.
 
 **Are realtime delays merged into the static feed?**
-Not yet: `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. Join on the trip ID, as in the [recipe](#recipe-live-delays-at-a-station).
+Yes: `FeedIndex(feed).applying(updates)` gives the live departures from a stop and the live stops of a trip, as in the [recipe](#recipe-live-delays-at-a-station). The feed itself is not modified.
 
 **How do I find the stops of a trip, or the trips at a stop?**
 Create a `FeedIndex(feed)` once, then call `stopTimes(forTrip:)` or `stopTimes(atStop:)`. Filtering `feed.stopTimes` works too, but reads the whole collection each time.
 
 **Which days does a trip run?**
-Look up its `serviceID` in `feed.serviceCalendars` (weekly pattern) and `feed.calendarDates` (added and removed dates). There is no combined query yet.
+Those when its `serviceID` is in `feed.activeServices(on: day)`, which combines `calendar.txt` and `calendar_dates.txt`.
 
 ## Documentation
 
 LocomoSwift ships with a full **DocC** catalogue for both modules:
 
-- [`LocomoSwiftGTFS`](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc) — [Getting Started](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md), [Configuring Data Sources](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md), [Working with Shapes](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md)
+- [`LocomoSwiftGTFS`](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc) — [Getting Started](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md), [Configuring Data Sources](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md), [Working with Shapes](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md), [Migrating to 2.0](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md)
 - [`LocomoSwiftRT`](Sources/LocomoSwiftRT/LocomoSwiftRT.docc) — [Fetching Realtime Data](Sources/LocomoSwiftRT/LocomoSwiftRT.docc/FetchingRealtimeData.md)
 
 API documentation is built for each release by the [Swift Package Index](https://swiftpackageindex.com/RailMapiOS/LocomoSwift). Changes are listed in the [changelog](CHANGELOG.md), and [llms.txt](llms.txt) summarises the package for AI assistants.

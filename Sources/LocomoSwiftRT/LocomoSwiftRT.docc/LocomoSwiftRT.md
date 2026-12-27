@@ -92,6 +92,7 @@ Results are automatically cached per `(DataSource, RealtimeFeedType)`. Subsequen
 
 - ``RealtimeShape``
 
-### Feed Integration
+### Live Schedule
 
-- ``TripRealtimeStatus``
+- ``LiveFeedIndex``
+- ``LiveStopTime``

@@ -3,6 +3,45 @@
 This project follows [Semantic Versioning](https://semver.org).
 Earlier versions are described on the [releases page](https://github.com/RailMapiOS/LocomoSwift/releases).
 
+## 2.0.0 — 2026-12-27
+
+The [migration guide](https://github.com/RailMapiOS/LocomoSwift/blob/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md) shows how to update your code.
+
+### Added
+
+- `ServiceTime`, a time in a service day, which may go beyond 24 hours. `date(on:in:)` gives the actual moment, clock changes included.
+- `ServiceDate`, a day without a time or a time zone.
+- `FeedIndex.applying(_:)` combines the schedule with realtime trip updates. `departures(atStop:on:)` and `stopTimes(forTrip:on:)` give scheduled and estimated times, cancellations, skipped stops, platform changes, and added trips.
+- In strict mode, the error is a `FeedIssue` that gives the file, line, column, and value at fault.
+- `Trip` can be created with all its fields.
+- `Feed.activeServices(on:)` lists the services that run on a day, from `calendar.txt` and `calendar_dates.txt`.
+
+### Changed
+
+- **Breaking:** the collections of a `Feed` are no longer optional, and can be used like arrays: write `feed.stops.count` instead of `feed.stops?.stops.count ?? 0`. A missing file gives an empty collection.
+- **Breaking:** the `id` of an `Agency`, `Route`, `Stop`, or `Trip` is its GTFS identifier instead of a random `UUID`. Two equal values used to have different hashes, so sets and dictionaries could not find them. Equality now covers every field.
+- **Breaking:** `Trip.direction` is a `Direction` and `Trip.bikesAllowed` a `BikesAllowed`, instead of strings. `Trip.isAccessible` becomes `Trip.accessibility`, an `Accessibility`.
+- **Breaking:** `Direction.outbound` is 0 and `.inbound` is 1, like the examples of the GTFS reference. They were swapped.
+- **Breaking:** `Accessibility.none` becomes `.notAccessible`. On an optional value, `.none` also meant that there was no value.
+- **Breaking:** `Route.pickupPolicy` and `.dropOffPolicy` are a `ContinuousBoarding`, which replaces `PickupDropOffPolicy`.
+- **Breaking:** `StopTime.arrival` and `.departure` are a `ServiceTime` instead of a `Date` on 2000-01-01. `StopTime.timeZone` is gone, and `StopTimes(from:)` no longer takes a time zone.
+- **Breaking:** `CalendarDate.date`, `ServiceCalendar.startDate`, and `.endDate` are a `ServiceDate`. They used to be midnight in the time zone of the device, so a server and a phone could disagree on the day.
+- **Breaking:** `StopTime.pickupType`, `dropOffType`, `continuousPickup`, `continuousDropOff`, `timePointType`, and `CalendarDate.exceptionType` are enumerations instead of integers.
+- **Breaking:** `ShapePoint.latitude` and `.longitude` are no longer optional. A point without coordinates is left out, and listed in `feed.issues`. So is a calendar exception of an unknown type.
+- **Breaking:** the `id` of a `StopTime`, `ShapePoint`, or `CalendarDate` comes from its GTFS identifiers instead of a random `UUID`, and two of them are equal when all their fields are.
+
+### Removed
+
+- **Breaking:** `Feed(agencices:)`, replaced by `Feed(agencies:)` in 1.5.
+- **Breaking:** `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)`, which had no effect. Use `FeedIndex.applying(_:)`.
+- **Breaking:** `LSAssignError`, replaced by `FeedIssue`.
+- **Breaking:** the `nonstandard` property of every row, which was never filled.
+- **Breaking:** `StopTime.realtimeArrivalDelay`, `realtimeDepartureDelay`, `predictedArrival`, and `predictedDeparture`, which always answered that there was no delay.
+
+### Performance
+
+- A stop time takes 88 bytes instead of 232, a shape point 48 instead of 104. Loading the TaM Montpellier feed (745,000 stop times) takes 149 MB of memory instead of 262, and 0.13 seconds instead of 0.26 on an Apple M2.
+
 ## 1.5.0 — 2026-12-27
 
 ### Added

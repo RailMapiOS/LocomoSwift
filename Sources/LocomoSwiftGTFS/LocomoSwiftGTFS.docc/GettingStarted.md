@@ -12,7 +12,7 @@ Add LocomoSwift to your `Package.swift` dependencies:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.5.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0")
 ]
 ```
 
@@ -75,7 +75,11 @@ A row is left out only if it cannot be trusted: broken quotes, shifted fields, o
 To reject a feed at its first problem, use the strict mode:
 
 ```swift
-let feed = try await Feed(contentsOfURL: url, mode: .strict)
+do {
+    let feed = try await Feed(contentsOfURL: url, mode: .strict)
+} catch let issue as FeedIssue {
+    print(issue) // stops.txt:12: invalidValue stop_lat "north"
+}
 ```
 
 Initializers that read a single file, such as `Stops(from:)`, are always strict.
@@ -85,42 +89,26 @@ Initializers that read a single file, such as `Stops(from:)`, are always strict.
 Once loaded, the ``Feed`` struct provides access to all parsed GTFS data:
 
 ```swift
-// Agencies
-if let agencies = feed.agencies {
-    for agency in agencies {
-        print("\(agency.name) — \(agency.url)")
-    }
+for agency in feed.agencies {
+    print("\(agency.name) — \(agency.url)")
 }
 
-// Routes
-if let routes = feed.routes {
-    for route in routes {
-        let short = route.shortName ?? "?"
-        let long = route.name ?? "Unnamed"
-        print("Route \(short): \(long) (\(route.type))")
-    }
+for route in feed.routes {
+    print("Route \(route.shortName ?? "?"): \(route.name ?? "Unnamed") (\(route.type))")
 }
 
-// Stops
-if let stops = feed.stops {
-    print("Total stops: \(stops.stops.count)")
+print("Total stops: \(feed.stops.count)")
+
+for trip in feed.trips.prefix(5) {
+    print("Trip \(trip.tripID) — \(trip.headSign ?? "unknown")")
 }
 
-// Trips and stop times
-if let trips = feed.trips {
-    for trip in trips.trips.prefix(5) {
-        print("Trip \(trip.tripID) — \(trip.headSign ?? "unknown")")
-    }
-}
-
-// Shapes (optional in GTFS)
-if let shapes = feed.shapes {
-    for shapeID in shapes.shapeIDs {
-        let points = shapes.pointsForShape(shapeID)
-        print("Shape \(shapeID): \(points.count) points")
-    }
+for shapeID in feed.shapes.shapeIDs {
+    print("Shape \(shapeID): \(feed.shapes.pointsForShape(shapeID).count) points")
 }
 ```
+
+Each collection can be used like an array. It is empty when the feed does not have the file: many feeds have no shapes, for example.
 
 ## Join Trips, Stops, and Shapes
 
@@ -153,13 +141,28 @@ S2,Bravo,48.8606,2.3376
 let stops = try Stops(from: csv)
 ```
 
-The same pattern works for ``Agencies``, ``Routes``, ``Trips``, ``StopTimes`` (which also takes a `timeZone:`), ``ServiceCalendars``, ``CalendarDates``, and ``Shapes``.
+The same pattern works for ``Agencies``, ``Routes``, ``Trips``, ``StopTimes``, ``ServiceCalendars``, ``CalendarDates``, and ``Shapes``.
 
 ## Times and Service Days
 
-GTFS times count from the start of the service day and may exceed 24 hours: a 1:30 AM stop on last night's train is written `25:30:00`. ``StopTime/arrival`` and ``StopTime/departure`` are expressed on the reference day 2000-01-01 in the agency's time zone, so that stop falls on 2000-01-02 at 01:30. Compare them to order stops. To get a real departure time, add the offset from the reference day to noon minus 12 hours on the service date, in the agency's time zone: that is midnight, except on days when the clocks change.
+GTFS times count from the start of the service day and may exceed 24 hours: a 1:30 AM stop on last night's train is written `25:30:00`. ``StopTime/arrival`` and ``StopTime/departure`` are therefore a ``ServiceTime``, which has no date. Days are a ``ServiceDate``, which has no time zone.
 
-A trip runs on the days its ``Trip/serviceID`` is active. ``Feed/serviceCalendars`` holds the weekly patterns from `calendar.txt`, and ``Feed/calendarDates`` the added (`1`) and removed (`2`) dates from `calendar_dates.txt`. A feed may provide either file or both.
+A trip runs on the days its ``Trip/serviceID`` is active. ``Feed/activeServices(on:)`` combines the weekly patterns of `calendar.txt` with the exceptions of `calendar_dates.txt`:
+
+```swift
+let timeZone = feed.agency?.timeZone ?? .current
+let today = ServiceDate(.now, in: timeZone)
+let services = feed.activeServices(on: today)
+let index = FeedIndex(feed)
+
+for stopTime in index.stopTimes(atStop: "S1") {
+    guard let trip = index.trip(stopTime.tripID), services.contains(trip.serviceID),
+          let departure = stopTime.departure?.date(on: today, in: timeZone) else { continue }
+    print(trip.headSign ?? trip.tripID, departure)
+}
+```
+
+Trips past midnight belong to the service of the day before: at 1 AM, look at both days. The raw data is in ``Feed/serviceCalendars`` and ``Feed/calendarDates``; a feed may provide either or both.
 
 ## Keep the Downloaded File
 
@@ -198,12 +201,16 @@ import LocomoSwiftGTFS
 func boot(_ app: Application) async throws {
     app.get("feeds", "sncf", "stops") { req async throws -> [StopDTO] in
         let feed = try await Feed(from: .sncfTER)
-        return feed.stops?.stops.map(StopDTO.init) ?? []
+        return feed.stops.map(StopDTO.init)
     }
 }
 ```
 
 Tested on Linux x86_64 and ARM64 (Raspberry Pi 4/5, AWS Graviton) via the `swift:6.2-jammy` Docker image.
+
+## Migrating From 1.x
+
+See <doc:MigratingTo2>.
 
 ## Migrating from 1.2.x
 

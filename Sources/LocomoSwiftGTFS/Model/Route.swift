@@ -83,18 +83,12 @@ public enum RouteType: UInt, Hashable, Sendable, CustomStringConvertible {
   }
 }
 
-public enum PickupDropOffPolicy: UInt, Hashable, Sendable {
-  case continuous = 0
-  case none = 1
-  case coordinateWithAgency = 2
-  case coordinateWithDriver = 3
-}
-
 // MARK: - Route
 
 /// A representation of a single Route record.
 public struct Route: Hashable, Identifiable, Sendable {
-  public let id = UUID()
+  /// The ``routeID``.
+  public var id: LSID { routeID }
   public var routeID: LSID = ""
   public var agencyID: LSID?
   public var name: String?
@@ -113,9 +107,10 @@ public struct Route: Hashable, Identifiable, Sendable {
   public var color: LSColor?
   public var textColor: LSColor?
   public var sortOrder: UInt?
-  public var pickupPolicy: PickupDropOffPolicy?
-  public var dropOffPolicy: PickupDropOffPolicy?
-    public var nonstandard: String? = nil
+  /// Whether passengers can board between stops.
+  public var pickupPolicy: ContinuousBoarding?
+  /// Whether passengers can leave between stops.
+  public var dropOffPolicy: ContinuousBoarding?
 
   public static let requiredFields: Set<RouteField>
     = [.routeID, .type]
@@ -136,8 +131,8 @@ public struct Route: Hashable, Identifiable, Sendable {
         color: LSColor? = nil,
         textColor: LSColor? = nil,
         sortOrder: UInt? = nil,
-        pickupPolicy: PickupDropOffPolicy? = nil,
-        dropOffPolicy: PickupDropOffPolicy? = nil
+        pickupPolicy: ContinuousBoarding? = nil,
+        dropOffPolicy: ContinuousBoarding? = nil
     ) {
     self.routeID = routeID
     self.agencyID = agencyID
@@ -178,16 +173,16 @@ public struct Route: Hashable, Identifiable, Sendable {
             if let type = Route.routeTypeFrom(string: code) {
                 self.type = type
             } else if !isExtended {
-                try log.reject(.invalidValue, column: column.rawValue, value: code, error: LSAssignError.invalidValue)
+                try log.reject(.invalidValue, column: column.rawValue, value: code)
             }
         case .url: url = try values.optional(field, column, &log, URL.init(string:))
         case .color: color = try values.optional(field, column, &log, \.color)
         case .textColor: textColor = try values.optional(field, column, &log, \.color)
         case .sortOrder: sortOrder = try values.optional(field, column, &log) { UInt($0) }
         case .pickupPolicy:
-            pickupPolicy = try values.optional(field, column, &log, Route.pickupDropOffPolicyFrom)
+            pickupPolicy = try values.optional(field, column, &log) { UInt8($0).flatMap(ContinuousBoarding.init) }
         case .dropOffPolicy:
-            dropOffPolicy = try values.optional(field, column, &log, Route.pickupDropOffPolicyFrom)
+            dropOffPolicy = try values.optional(field, column, &log) { UInt8($0).flatMap(ContinuousBoarding.init) }
         case .nonstandard: break
         }
     }
@@ -213,15 +208,6 @@ public struct Route: Hashable, Identifiable, Sendable {
     }
   }
 
-  public static func pickupDropOffPolicyFrom(string: String)
-        -> PickupDropOffPolicy? {
-    if let rawValue = UInt(string) {
-      return PickupDropOffPolicy(rawValue: rawValue)
-    } else {
-      return nil
-    }
-  }
-
   private static let requiredHeaders: Set =
     [RouteField.routeID, RouteField.type]
 
@@ -234,24 +220,6 @@ public struct Route: Hashable, Identifiable, Sendable {
     }
 }
 
-extension Route: Equatable {
-  public static func == (lhs: Route, rhs: Route) -> Bool {
-    return
-      lhs.routeID == rhs.routeID &&
-      lhs.agencyID == rhs.agencyID &&
-      lhs.name == rhs.name &&
-      lhs.shortName == rhs.shortName &&
-      lhs.details == rhs.details &&
-      lhs.type == rhs.type &&
-      lhs.url == rhs.url &&
-      lhs.color == rhs.color &&
-      lhs.textColor == rhs.textColor &&
-      lhs.sortOrder == rhs.sortOrder &&
-      lhs.pickupPolicy == rhs.pickupPolicy &&
-      lhs.dropOffPolicy == rhs.dropOffPolicy
-  }
-}
-
 extension Route: CustomStringConvertible {
   public var description: String {
     return "Route: \(self.routeID)"
@@ -261,7 +229,7 @@ extension Route: CustomStringConvertible {
 // MARK: - Routes
 
 /// A representation of a complete Route dataset.
-public struct Routes: Identifiable, Sendable {
+public struct Routes: Identifiable, RandomAccessCollection, Sendable {
   public let id = UUID()
   public var headerFields = [RouteField]()
     public var routes: [Route] = []
@@ -271,7 +239,10 @@ public struct Routes: Identifiable, Sendable {
     // TODO: Routes method to ensure that either name or shortName provided for all
     // TODO:   routes.
     
-  subscript(index: Int) -> Route {
+  public var startIndex: Int { routes.startIndex }
+  public var endIndex: Int { routes.endIndex }
+
+  public subscript(index: Int) -> Route {
     get {
       return routes[index]
     }
@@ -317,7 +288,7 @@ public struct Routes: Identifiable, Sendable {
   }
 }
 
-extension Routes: Sequence {
+extension Routes {
 
     public typealias Iterator = IndexingIterator<[Route]>
 
@@ -328,7 +299,7 @@ extension Routes: Sequence {
 }
 
 extension Routes {
-    init(_ routes: [Route]) {
+    public init(_ routes: [Route]) {
         self.routes = routes
     }
 }

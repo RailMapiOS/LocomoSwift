@@ -43,45 +43,50 @@ public enum ShapeField: String, Hashable, Sendable {
 
 /// A representation of a single point in a GTFS shape.
 public struct ShapePoint: Hashable, Identifiable, Sendable {
-    public let id: UUID
-    public var shapeID: LSID = ""
-    public var latitude: Double?
-    public var longitude: Double?
-    public var sequence: UInt = 0
+    public var shapeID: LSID
+    public var latitude: Double
+    public var longitude: Double
     public var distanceTraveled: Double?
-    public var nonstandard: String? = nil
+    private var number: UInt32 = 0
+
+    /// The position of the point in the shape. Numbers increase along the
+    /// shape, but may skip values.
+    public var sequence: UInt {
+        get { UInt(number) }
+        set { number = UInt32(clamping: newValue) }
+    }
+
+    /// A shape, and the position of a point in it.
+    public struct ID: Hashable, Sendable {
+        public let shapeID: LSID
+        public let sequence: UInt
+
+        public init(shapeID: LSID, sequence: UInt) {
+            self.shapeID = shapeID
+            self.sequence = sequence
+        }
+    }
+
+    public var id: ID { ID(shapeID: shapeID, sequence: sequence) }
 
     public init(
-        shapeID: LSID = "",
-        latitude: Double? = nil,
-        longitude: Double? = nil,
-        sequence: UInt = 0,
+        shapeID: LSID,
+        latitude: Double,
+        longitude: Double,
+        sequence: UInt,
         distanceTraveled: Double? = nil
     ) {
-        self.id = UUID()
         self.shapeID = shapeID
         self.latitude = latitude
         self.longitude = longitude
-        self.sequence = sequence
         self.distanceTraveled = distanceTraveled
-    }
-
-    fileprivate init(id: UUID) {
-        self.id = id
-    }
-}
-
-extension ShapePoint: Equatable {
-    public static func == (lhs: ShapePoint, rhs: ShapePoint) -> Bool {
-        return
-            lhs.shapeID == rhs.shapeID &&
-            lhs.sequence == rhs.sequence
+        self.sequence = sequence
     }
 }
 
 extension ShapePoint: CustomStringConvertible {
     public var description: String {
-        return "ShapePoint: \(self.shapeID) seq=\(self.sequence) (\(self.latitude ?? 0), \(self.longitude ?? 0))"
+        return "ShapePoint: \(self.shapeID) seq=\(self.sequence) (\(self.latitude), \(self.longitude))"
     }
 }
 
@@ -90,12 +95,15 @@ extension ShapePoint: CustomStringConvertible {
 /// A collection of shape points parsed from a GTFS shapes.txt file.
 ///
 /// - Tag: Shapes
-public struct Shapes: Identifiable, Sendable {
+public struct Shapes: Identifiable, RandomAccessCollection, Sendable {
     public let id = UUID()
     public var headerFields = [ShapeField]()
     public var points = [ShapePoint]()
 
-    subscript(index: Int) -> ShapePoint {
+    public var startIndex: Int { points.startIndex }
+    public var endIndex: Int { points.endIndex }
+
+    public subscript(index: Int) -> ShapePoint {
         get {
             return points[index]
         }
@@ -129,16 +137,18 @@ public struct Shapes: Identifiable, Sendable {
     }
 
     init(from content: String, log: inout FeedIssueLog) throws {
-        var identifiers = RowIdentifiers()
         var shapeIDs = StringPool()
         var sequences = SequenceReader(isLenient: log.isLenient)
         (headerFields, points) = try CSVByteReader.readTable(
-            content, keys: [.shapeID], expected: [.latitude, .longitude, .sequence], log: &log,
-            makeRow: { ShapePoint(id: identifiers.next()) },
+            content, keys: [.shapeID, .latitude, .longitude], expected: [.sequence], log: &log,
+            makeRow: { ShapePoint(shapeID: "", latitude: 0, longitude: 0, sequence: 0) },
             assign: { point, column, field, values, log in
-                func coordinate() throws -> Double? {
+                func coordinate() throws -> Double {
                     if let value = values.double(field) { return value }
-                    return try values.optional(field, column, &log) { Double($0) }
+                    if !log.skipsRow {
+                        try log.reject(.skippedRow, column: column.rawValue, value: values.string(field))
+                    }
+                    return 0
                 }
                 switch column {
                 case .shapeID: point.shapeID = shapeIDs.string(field, in: values)
@@ -174,7 +184,7 @@ public struct Shapes: Identifiable, Sendable {
     }
 }
 
-extension Shapes: Sequence {
+extension Shapes {
     public typealias Iterator = IndexingIterator<[ShapePoint]>
 
     public func makeIterator() -> Iterator {

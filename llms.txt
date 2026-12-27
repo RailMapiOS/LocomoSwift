@@ -2,7 +2,7 @@
 
 > Swift package that parses GTFS Static (GTFS Schedule) feeds and decodes GTFS Realtime trip updates, vehicle positions, and service alerts. Runs on iOS 15+, macOS 12+, tvOS 15+, watchOS 8+, visionOS, and Linux. Requires Swift 6.2. MIT license.
 
-Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.5.0")`
+Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0")`
 
 Products: `LocomoSwift` (everything), `LocomoSwiftGTFS` (static only), `LocomoSwiftRT` (realtime, depends on `LocomoSwiftGTFS`).
 
@@ -16,12 +16,13 @@ let updates = try await manager.fetchTripUpdates(from: .sncfTER)
 
 Things to know:
 
-- Collections on `Feed` are optional: `agencies`, `routes`, `stops`, `trips`, `stopTimes`, `serviceCalendars` (calendar.txt), `calendarDates` (calendar_dates.txt), `shapes`.
+- Collections on `Feed` can be used like arrays, and are empty when the feed does not have the file: `agencies`, `routes`, `stops`, `trips`, `stopTimes`, `serviceCalendars` (calendar.txt), `calendarDates` (calendar_dates.txt), `shapes`.
 - Presets: `.sncfTER`, `.sncfTGV`, `.sncfIntercites` (all three load the same SNCF feed), `.breizhgoTER`, `.tamMontpellier`, `.sbb` (its realtime feeds need a key: `withAuthentication(.header(name: "Authorization", value: "Bearer KEY"))`), and without a key `.trenitaliaFrance`, `.eurostar`, `.flixbus`, `.idfMobilites`, `.starRennes`, `.naolibNantes`, `.tisseoToulouse`, `.ileviaLille`, `.lignesAzurNice`, `.bibusBrest`, `.ctsStrasbourg`, `.renfe`, `.renfeCercanias`, `.cpPortugal`, `.carrisMetropolitana`, `.romaMobilita`, `.pidPrague`, `.vbbBerlin`, `.ovapiNetherlands`, `.enturNorway`, `.hslHelsinki`, `.mbtaBoston`, `.translinkQueensland`. Use `DataSource(...)` for any other provider.
-- `StopTime.arrival` and `.departure` are dates on the reference day 2000-01-01 in the agency's time zone. GTFS times past midnight, such as 25:30:00, fall on 2000-01-02.
-- Loading is tolerant: missing files and damaged rows are skipped and listed in `feed.issues` (`kind`, `file`, `column`, `line`, `value`, `count`). Pass `mode: .strict` to throw at the first problem instead.
+- `StopTime.arrival` and `.departure` are a `ServiceTime` (seconds since the start of the service day; 25:30:00 is 1:30 AM the day after), not a `Date`. Convert with `time.date(on: ServiceDate, in: TimeZone)`.
+- Days are a `ServiceDate` (no time, no time zone). `feed.activeServices(on: day)` returns the `serviceID`s that run that day, from calendar.txt and calendar_dates.txt.
+- Loading is tolerant: missing files and damaged rows are skipped and listed in `feed.issues` (`kind`, `file`, `column`, `line`, `value`, `count`). Pass `mode: .strict` to throw the first problem instead, as a `FeedIssue`.
 - To join data, create `FeedIndex(feed)` once and use `trip(_:)`, `stop(_:)`, `route(_:)`, `stopTimes(forTrip:)`, `stopTimes(atStop:)`, `points(forShape:)`. Do not filter `feed.stopTimes` in a loop.
-- `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. To combine static and realtime data, join on the trip ID.
+- To combine static and realtime data, use `let live = FeedIndex(feed).applying(updates)`, then `live.departures(atStop:on:)` or `live.stopTimes(forTrip:on:)`. Each `LiveStopTime` has `departure`, `scheduledDeparture`, `estimatedDeparture`, `departureDelay` (the same for arrivals), and `status` (`scheduled`, `added`, `skipped`, `canceled`). Do not join on the trip ID yourself.
 - Not supported: fares, frequencies, transfers, feed_info, trip planning.
 
 ## Documentation
@@ -30,6 +31,7 @@ Things to know:
 - [Getting started](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md): load feeds, read their data, service days, Linux
 - [Data sources](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md): presets, custom providers, API keys
 - [Realtime](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftRT/LocomoSwiftRT.docc/FetchingRealtimeData.md): trip updates, vehicle positions, alerts, caching, custom decoders
+- [Migrating to 2.0](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md): what changes for code written for 1.x
 - [Shapes](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md): polylines and MapKit
 
 ## Optional

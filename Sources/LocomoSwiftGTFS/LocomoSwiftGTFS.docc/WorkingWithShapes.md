@@ -11,7 +11,7 @@ LocomoSwift exposes two types:
 - ``ShapePoint`` — a single point: `shapeID`, `latitude`, `longitude`, `sequence`, optional `distanceTraveled`
 - ``Shapes`` — the collection parsed from `shapes.txt`, with helpers to query by shape ID
 
-> Note: `shapes.txt` is **optional** in the GTFS spec. Feeds without it still load; ``Feed/shapes`` is simply `nil`.
+> Note: `shapes.txt` is **optional** in the GTFS spec. Feeds without it still load; ``Feed/shapes`` is simply empty.
 
 ## Loading Shapes
 
@@ -20,9 +20,7 @@ Shapes are loaded automatically when present in a feed:
 ```swift
 let feed = try await Feed(from: .sncfTER)
 
-if let shapes = feed.shapes {
-    print("Feed contains \(shapes.shapeIDs.count) shapes")
-}
+print("Feed contains \(feed.shapes.shapeIDs.count) shapes")
 ```
 
 You can also load `shapes.txt` standalone — from a file, or directly from a CSV string:
@@ -60,12 +58,11 @@ A trip references its shape via ``Trip/shapeID``. Combine that with ``Shapes/poi
 
 ```swift
 guard
-    let trip = feed.trips?.trips.first(where: { $0.tripID == "T42" }),
-    let shapeID = trip.shapeID,
-    let shapes = feed.shapes
+    let trip = feed.trips.first(where: { $0.tripID == "T42" }),
+    let shapeID = trip.shapeID
 else { return }
 
-let points = shapes.pointsForShape(shapeID)
+let points = feed.shapes.pointsForShape(shapeID)
 ```
 
 ## Drawing a Polyline (framework-agnostic)
@@ -73,10 +70,7 @@ let points = shapes.pointsForShape(shapeID)
 The output of ``Shapes/pointsForShape(_:)`` is a plain `[ShapePoint]` — no UI framework involved. Convert it to whatever shape your rendering layer expects:
 
 ```swift
-let coordinates: [(lat: Double, lon: Double)] = points.compactMap { point in
-    guard let lat = point.latitude, let lon = point.longitude else { return nil }
-    return (lat, lon)
-}
+let coordinates: [(lat: Double, lon: Double)] = points.map { ($0.latitude, $0.longitude) }
 ```
 
 This makes shapes usable from **any** environment — server-side Vapor (drawing GeoJSON), MapLibre, Mapbox iOS SDK, Leaflet via a JSON API, an Xcode preview, or simple distance computations:
@@ -101,16 +95,15 @@ import MapKit
 extension Shapes {
     /// Returns an `MKPolyline` for the given shape, suitable for `MKMapView.addOverlay(_:)`.
     func polyline(for shapeID: String) -> MKPolyline {
-        let coordinates = pointsForShape(shapeID).compactMap { point -> CLLocationCoordinate2D? in
-            guard let lat = point.latitude, let lon = point.longitude else { return nil }
-            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        let coordinates = pointsForShape(shapeID).map { point in
+            CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude)
         }
         return MKPolyline(coordinates: coordinates, count: coordinates.count)
     }
 }
 
 // Usage
-let polyline = feed.shapes?.polyline(for: "S1")
+let polyline = feed.shapes.polyline(for: "S1")
 mapView.addOverlay(polyline!)
 ```
 
