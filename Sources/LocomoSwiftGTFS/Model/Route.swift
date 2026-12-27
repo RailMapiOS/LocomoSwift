@@ -24,7 +24,7 @@ import Foundation
 /// ```swift
 ///   let gtfsField = RouteField.details.rawValue  //  Returns "route_desc"
 /// ```
-public enum RouteField: String, Hashable, KeyPathVending, Sendable {
+public enum RouteField: String, Hashable, Sendable {
   /// Route ID field.
   case routeID = "route_id"
   /// Agency ID field.
@@ -51,24 +51,6 @@ public enum RouteField: String, Hashable, KeyPathVending, Sendable {
   case dropOffPolicy = "continuous_drop_off"
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
-    
-  internal var path: AnyKeyPath {
-    switch self {
-    case .routeID: return \Route.routeID
-    case .agencyID: return \Route.agencyID
-    case .name: return \Route.name
-    case .shortName: return \Route.shortName
-    case .details: return \Route.details
-    case .type: return \Route.type
-    case .url: return \Route.url
-    case .color: return \Route.color
-    case .textColor: return \Route.textColor
-    case .sortOrder: return \Route.sortOrder
-    case .pickupPolicy: return \Route.pickupPolicy
-    case .dropOffPolicy: return \Route.dropOffPolicy
-        case .nonstandard: return \Route.nonstandard
-    }
-  }
 }
 
 // MARK: - RouteField
@@ -172,42 +154,43 @@ public struct Route: Hashable, Identifiable, Sendable {
   }
 
   public init(from record: String, using headers: [RouteField]) throws {
-    do {
-      let fields = try record.readRecord()
-      if fields.count != headers.count {
-        throw LSError.headerRecordMismatch
-      }
-      for (index, header) in headers.enumerated() {
-        let field = fields[index]
-        switch header {
-        case .routeID:
-          try field.assignStringTo(&self, for: header)
-        case .agencyID, .name, .shortName, .details:
-          try field.assignOptionalStringTo(&self, for: header)
-        case .sortOrder:
-          try field.assignOptionalUIntTo(&self, for: header)
-        case .url:
-          try field.assignOptionalURLTo(&self, for: header)
-        case .color, .textColor:
-          try field.assignOptionalLSColorTo(&self, for: header)
-        case .type:
-          let code = field.trimmingCharacters(in: .whitespaces)
-          self.rawType = UInt(code)
-          if let rawType, (100..<1800).contains(rawType) {
-            self.type = Route.routeTypeFrom(string: code) ?? .bus
-          } else {
-            try field.assignRouteTypeTo(&self, for: header)
-          }
-        case .pickupPolicy, .dropOffPolicy:
-          try field.assignOptionalPickupDropOffPolicyTo(&self, for: header)
-                case .nonstandard:
-                    continue
+        self.init(routeID: "")
+        var log = FeedIssueLog(file: "routes.txt", mode: .strict)
+        try CSVByteReader.readRecord(record, count: headers.count) { index, field, values in
+            try assign(field, to: headers[index], values, &log)
         }
-      }
-    } catch let error {
-      throw error
     }
-  }
+
+    /// Stores the value of one field.
+    fileprivate mutating func assign(
+        _ field: CSVByteReader.Field, to column: RouteField, _ values: CSVByteReader, _ log: inout FeedIssueLog
+    ) throws {
+        switch column {
+        case .routeID: routeID = values.string(field)
+        case .agencyID: agencyID = values.optionalString(field)
+        case .name: name = values.optionalString(field)
+        case .shortName: shortName = values.optionalString(field)
+        case .details: details = values.optionalString(field)
+        case .type:
+            let code = values.trimmed(field)
+            rawType = UInt(code)
+            let isExtended = (100..<1800).contains(rawType ?? 0)
+            if let type = Route.routeTypeFrom(string: code) {
+                self.type = type
+            } else if !isExtended {
+                try log.reject(.invalidValue, column: column.rawValue, value: code, error: LSAssignError.invalidValue)
+            }
+        case .url: url = try values.optional(field, column, &log, URL.init(string:))
+        case .color: color = try values.optional(field, column, &log, \.color)
+        case .textColor: textColor = try values.optional(field, column, &log, \.color)
+        case .sortOrder: sortOrder = try values.optional(field, column, &log) { UInt($0) }
+        case .pickupPolicy:
+            pickupPolicy = try values.optional(field, column, &log, Route.pickupDropOffPolicyFrom)
+        case .dropOffPolicy:
+            dropOffPolicy = try values.optional(field, column, &log, Route.pickupDropOffPolicyFrom)
+        case .nonstandard: break
+        }
+    }
 
   /// Returns the basic route type for a GTFS `route_type` code, mapping
   /// extended route types to their closest basic type.
@@ -311,20 +294,22 @@ public struct Routes: Identifiable, Sendable {
     }
   }
 
-  /// Initialize routes dataset from a CSV string.
-  public init(from content: String) throws {
-    let records = content.splitRecords()
-
-    if records.count <= 1 { return }
-    let headerRecord = String(records[0])
-    self.headerFields = try headerRecord.readHeader()
-
-    self.routes.reserveCapacity(records.count - 1)
-    for routeRecord in records[1 ..< records.count] {
-      let route = try Route(from: String(routeRecord), using: headerFields)
-      self.add(route)
+    /// Initialize routes dataset from a CSV string.
+    ///
+    /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
+    ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
+    public init(from content: String) throws {
+        var log = FeedIssueLog(file: "routes.txt", mode: .strict)
+        try self.init(from: content, log: &log)
     }
-  }
+
+    init(from content: String, log: inout FeedIssueLog) throws {
+        (headerFields, routes) = try CSVByteReader.readTable(
+            content, keys: [.routeID], expected: [.type], log: &log,
+            makeRow: { Route(routeID: "") },
+            assign: { try $0.assign($2, to: $1, $3, &$4) }
+        )
+    }
 
   /// Initialize routes dataset from file.
   init(from url: URL) throws {

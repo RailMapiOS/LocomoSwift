@@ -24,7 +24,7 @@ import Foundation
 /// ```swift
 ///   let gtfsField = StopTimeField.details.rawValue  //  Returns "route_desc"
 /// ```
-public enum StopTimeField: String, Hashable, KeyPathVending, Sendable {
+public enum StopTimeField: String, Hashable, Sendable {
     /// Trip ID field.
     case tripID = "trip_id"
     /// Trip arrival field.
@@ -51,24 +51,6 @@ public enum StopTimeField: String, Hashable, KeyPathVending, Sendable {
     case timePointType = "timepoint"
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
-    
-    internal var path: AnyKeyPath {
-        switch self {
-        case .tripID: return \StopTime.tripID
-        case .arrival: return \StopTime.arrival
-        case .departure: return \StopTime.departure
-        case .stopID: return \StopTime.stopID
-        case .stopSequenceNumber: return \StopTime.stopSequenceNumber
-        case .stopHeadingSign: return \StopTime.stopHeadingSign
-        case .pickupType: return \StopTime.pickupType
-        case .dropOffType: return \StopTime.dropOffType
-        case .continuousPickup: return \StopTime.continuousPickup
-        case .continuousDropOff: return \StopTime.continuousDropOff
-        case .distanceTraveledForShape: return \StopTime.distanceTraveledForShape
-        case .timePointType: return \StopTime.timePointType
-        case .nonstandard: return \StopTime.nonstandard
-        }
-    }
 }
 
 // MARK: - StopTime
@@ -182,59 +164,53 @@ public struct StopTimes: Identifiable, Sendable {
     }
     
     /// Initialize stop times dataset from a CSV string.
+    ///
+    /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
+    ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
     public init(from content: String, timeZone: TimeZone) throws {
+        var log = FeedIssueLog(file: "stop_times.txt", mode: .strict)
+        try self.init(from: content, timeZone: timeZone, log: &log)
+    }
+
+    init(from content: String, timeZone: TimeZone, log: inout FeedIssueLog) throws {
         guard let referenceMidnight = GTFSDateParsing.referenceMidnight(in: timeZone) else {
             throw LSError.invalidFieldType
         }
-        var content = content
-        try content.withUTF8 { bytes in
-            var reader = CSVByteReader(bytes)
-            guard let headers: [StopTimeField] = try reader.readHeader() else { return }
-            headerFields = headers
-            stopTimes.reserveCapacity(reader.estimatedRecordCount)
-
-            var identifiers = RowIdentifiers()
-            // Rows of a trip follow each other: share its ID between them.
-            var tripField: CSVByteReader.Field?
-            var tripID: LSID = ""
-
-            while reader.advanceToNextRecord() {
-                var stopTime = StopTime(id: identifiers.next(), timeZone: timeZone)
-                let values = reader
-                func date(_ field: CSVByteReader.Field) -> Date? {
-                    values.secondsSinceMidnight(field).map {
-                        referenceMidnight.addingTimeInterval(TimeInterval($0))
+        var identifiers = RowIdentifiers()
+        var tripIDs = StringPool(), stopIDs = StringPool(), headSigns = StringPool()
+        var sequences = SequenceReader(isLenient: log.isLenient)
+        (headerFields, stopTimes) = try CSVByteReader.readTable(
+            content, keys: [.tripID], expected: [.stopID, .stopSequenceNumber, .arrival, .departure], log: &log,
+            makeRow: { StopTime(id: identifiers.next(), timeZone: timeZone) },
+            assign: { stopTime, column, field, values, log in
+                func date() -> Date? {
+                    if let seconds = values.secondsSinceMidnight(field) {
+                        return referenceMidnight.addingTimeInterval(TimeInterval(seconds))
                     }
-                }
-                try reader.readRecord(count: headers.count) { column, field in
-                    switch headers[column] {
-                    case .tripID:
-                        if tripField.map({ values.areEqual($0, field) }) != true {
-                            tripField = field
-                            tripID = values.string(field)
-                        }
-                        stopTime.tripID = tripID
-                    case .stopID: stopTime.stopID = values.string(field)
-                    case .arrival: stopTime.arrival = date(field)
-                    case .departure: stopTime.departure = date(field)
-                    case .stopSequenceNumber:
-                        guard let number = values.integer(field).flatMap(UInt.init(exactly:)) else {
-                            throw LSAssignError.invalidValue
-                        }
-                        stopTime.stopSequenceNumber = number
-                    case .stopHeadingSign: stopTime.stopHeadingSign = values.optionalString(field)
-                    case .pickupType: stopTime.pickupType = values.integer(field)
-                    case .dropOffType: stopTime.dropOffType = values.integer(field)
-                    case .continuousPickup: stopTime.continuousPickup = values.integer(field)
-                    case .continuousDropOff: stopTime.continuousDropOff = values.integer(field)
-                    case .distanceTraveledForShape: stopTime.distanceTraveledForShape = values.double(field)
-                    case .timePointType: stopTime.timePointType = values.integer(field)
-                    case .nonstandard: break
+                    if !values.isBlank(field) {
+                        log.record(.invalidValue, column: column.rawValue, value: values.string(field))
                     }
+                    return nil
                 }
-                stopTimes.append(stopTime)
-            }
-        }
+                switch column {
+                case .tripID: stopTime.tripID = tripIDs.string(field, in: values)
+                case .stopID: stopTime.stopID = stopIDs.string(field, in: values)
+                case .arrival: stopTime.arrival = date()
+                case .departure: stopTime.departure = date()
+                case .stopSequenceNumber: try sequences.read(field, column, values, &log)
+                case .stopHeadingSign:
+                    stopTime.stopHeadingSign = field.range.isEmpty ? nil : headSigns.string(field, in: values)
+                case .pickupType: stopTime.pickupType = values.integer(field)
+                case .dropOffType: stopTime.dropOffType = values.integer(field)
+                case .continuousPickup: stopTime.continuousPickup = values.integer(field)
+                case .continuousDropOff: stopTime.continuousDropOff = values.integer(field)
+                case .distanceTraveledForShape: stopTime.distanceTraveledForShape = values.double(field)
+                case .timePointType: stopTime.timePointType = values.integer(field)
+                case .nonstandard: break
+                }
+            },
+            finish: { $0.stopSequenceNumber = sequences.next(for: $0.tripID) }
+        )
     }
 
     /// Initialize stop times dataset from file.

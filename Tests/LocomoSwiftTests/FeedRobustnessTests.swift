@@ -155,6 +155,7 @@ struct FeedRobustnessTests {
         #expect(calendarOnly.calendarDates == nil)
 
         try FileManager.default.removeItem(at: calendarURL)
-        await #expect(throws: (any Error).self) { try await Feed(contentsOfURL: dir) }
+        await #expect(throws: (any Error).self) { try await Feed(contentsOfURL: dir, mode: .strict) }
+        #expect(try await Feed(contentsOfURL: dir).issues.map(\.description) == ["calendar.txt: missingFile"])
     }
 }

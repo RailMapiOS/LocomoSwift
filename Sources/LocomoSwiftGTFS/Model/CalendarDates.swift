@@ -10,68 +10,74 @@ import Foundation
 // MARK: CalendarDatesField
 
 /// Enum for `calendar_dates.txt` file fields.
-public enum CalendarDatesField: String, Hashable, KeyPathVending, Sendable {
+public enum CalendarDatesField: String, Hashable, Sendable {
     case serviceID = "service_id"
     case date = "date"
     case exceptionType = "exception_type"
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
-    
-    internal var path: AnyKeyPath {
-        switch self {
-        case .serviceID: return \CalendarDate.serviceID
-        case .date: return \CalendarDate.date
-        case .exceptionType: return \CalendarDate.exceptionType
-        case .nonstandard: return \CalendarDate.nonstandard
-        }
-    }
 }
 
 // MARK: - CalendarDate
 
 /// Represents a service exception for a given date.
 public struct CalendarDate: Hashable, Identifiable, Sendable {
-    public var id = UUID()
+    public var id: UUID
     public var serviceID: LSID
     public var date: Date
     public var exceptionType: Int
     public var nonstandard: String? = nil
     
     public init(serviceID: String, date: Date, exceptionType: Int) {
+        self.id = UUID()
         self.serviceID = serviceID
         self.date = date
         self.exceptionType = exceptionType
     }
     
+    fileprivate init(id: UUID) {
+        self.id = id
+        serviceID = ""
+        date = .distantPast
+        exceptionType = 0
+    }
+
     /// Initializes from a GTFS file record.
     public init(from record: String, using headerFields: [CalendarDatesField]) throws {
-        // Initialize properties with default values
-        self.id = UUID()
-        self.serviceID = ""
-        self.date = Date()
-        self.exceptionType = 0
-
-        let fields = try record.readRecord()
-        if fields.count != headerFields.count {
-            throw LSError.headerRecordMismatch
+        self.init(id: UUID())
+        date = Date()
+        var log = FeedIssueLog(file: "calendar_dates.txt", mode: .strict)
+        var pools = Pools()
+        try CSVByteReader.readRecord(record, count: headerFields.count) { index, field, values in
+            try assign(field, to: headerFields[index], values, &pools, &log)
         }
-        
-        for (index, header) in headerFields.enumerated() {
-            let field = fields[index]
-            switch header {
-            case .serviceID:
-                self.serviceID = field
-            case .date:
-                if let parsedDate = GTFSDateParsing.date(field) {
-                    self.date = parsedDate
-                } else {
-                    throw LSError.invalidFieldType
-                }
-            case .exceptionType:
-                self.exceptionType = Int(field) ?? 0
-            case .nonstandard:
-                continue
+    }
+
+    /// Values that many rows have in common.
+    fileprivate struct Pools {
+        var serviceIDs = StringPool(), dates = DatePool()
+    }
+
+    /// Stores the value of one field.
+    fileprivate mutating func assign(
+        _ field: CSVByteReader.Field, to column: CalendarDatesField, _ values: CSVByteReader,
+        _ pools: inout Pools, _ log: inout FeedIssueLog
+    ) throws {
+        switch column {
+        case .serviceID: serviceID = pools.serviceIDs.string(field, in: values)
+        case .date:
+            if let date = pools.dates.date(field, in: values) {
+                self.date = date
+            } else if !log.skipsRow {
+                try log.reject(.skippedRow, column: column.rawValue, value: values.string(field), error: LSError.invalidFieldType)
             }
+        case .exceptionType:
+            if let type = values.integer(field) {
+                exceptionType = type
+            } else {
+                log.record(.invalidValue, column: column.rawValue, value: values.string(field))
+            }
+        case .nonstandard: break
         }
     }
 }
@@ -108,19 +114,23 @@ public struct CalendarDates: Identifiable, RandomAccessCollection, Sendable {
       }
     }
     
-    /// Initializes from a CSV string.
+    /// Initialize calendar dates dataset from a CSV string.
+    ///
+    /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
+    ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
     public init(from content: String) throws {
-        let records = content.splitRecords()
+        var log = FeedIssueLog(file: "calendar_dates.txt", mode: .strict)
+        try self.init(from: content, log: &log)
+    }
 
-        if records.count <= 1 { return }
-        let headerRecord = String(records[0])
-        self.headerFields = try headerRecord.readHeader()
-
-        self.dates.reserveCapacity(records.count - 1)
-        for dateRecord in records.dropFirst() {
-            let calendarDate = try CalendarDate(from: String(dateRecord), using: headerFields)
-            self.add(calendarDate)
-        }
+    init(from content: String, log: inout FeedIssueLog) throws {
+        var identifiers = RowIdentifiers()
+        var pools = CalendarDate.Pools()
+        (headerFields, dates) = try CSVByteReader.readTable(
+            content, keys: [.serviceID, .date], expected: [.exceptionType], log: &log,
+            makeRow: { CalendarDate(id: identifiers.next()) },
+            assign: { try $0.assign($2, to: $1, $3, &pools, &$4) }
+        )
     }
 
     /// Initializes from a GTFS file.

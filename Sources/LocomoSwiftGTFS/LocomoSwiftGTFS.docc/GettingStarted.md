@@ -39,7 +39,7 @@ import LocomoSwiftGTFS
 let feed = try await Feed(from: .sncfTER)
 ```
 
-This downloads the SNCF TER GTFS ZIP, extracts it to a temporary directory, parses all supported files, and cleans up automatically.
+This downloads the SNCF TER GTFS ZIP, parses all supported files, and removes the download when done.
 
 ## Load a Feed from a URL
 
@@ -56,6 +56,29 @@ Or from a local directory containing extracted GTFS text files:
 let directoryURL = URL(fileURLWithPath: "/path/to/gtfs-files/")
 let feed = try await Feed(contentsOfURL: directoryURL)
 ```
+
+## Handle Incomplete Feeds
+
+Published feeds are often incomplete: a file is missing, a row is cut short, a date is misspelled. By default, a feed loads without the parts that cannot be read, and ``Feed/issues`` lists them:
+
+```swift
+let feed = try await Feed(contentsOfURL: url)
+for issue in feed.issues {
+    print(issue) // stops.txt:12: skippedRow (3 times)
+}
+
+let isMissingStops = feed.issues.contains { $0.kind == .missingFile && $0.file == "stops.txt" }
+```
+
+A row is left out only if it cannot be trusted: broken quotes, shifted fields, or no identifier. An invalid value becomes `nil` or a default, and the rest of its row is kept. Loading still fails if the feed cannot be opened or contains nothing usable.
+
+To reject a feed at its first problem, use the strict mode:
+
+```swift
+let feed = try await Feed(contentsOfURL: url, mode: .strict)
+```
+
+Initializers that read a single file, such as `Stops(from:)`, are always strict.
 
 ## Access Transit Data
 
@@ -138,9 +161,9 @@ GTFS times count from the start of the service day and may exceed 24 hours: a 1:
 
 A trip runs on the days its ``Trip/serviceID`` is active. ``Feed/serviceCalendars`` holds the weekly patterns from `calendar.txt`, and ``Feed/calendarDates`` the added (`1`) and removed (`2`) dates from `calendar_dates.txt`. A feed may provide either file or both.
 
-## Keep Extracted Files
+## Keep the Downloaded File
 
-By default, temporary files are removed after parsing. To keep them (useful for debugging or caching):
+By default, the downloaded ZIP file is removed after parsing. To keep it in the temporary directory of the system, for debugging:
 
 ```swift
 let feed = try await Feed(contentsOfURL: url, keepFiles: true)

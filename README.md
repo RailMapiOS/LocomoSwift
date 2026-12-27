@@ -26,7 +26,8 @@ print("\(feed.stops?.stops.count ?? 0) stops, \(updates.count) live trips")
 
 - **GTFS Static** — Parse ZIP or folder-based feeds: agencies, routes, stops, trips, stop times, calendars, calendar dates, shapes
 - **GTFS Realtime v2.0** — Trip updates with stop time properties, vehicle positions with congestion / occupancy / multi-carriage details, service alerts with severity and translated text/images, and realtime shapes
-- **Fast** — A feed with 745,000 stop times (TaM Montpellier) loads in about 0.3 seconds on an Apple M2, on macOS and on Linux (release build, download excluded)
+- **Fast** — A feed with 745,000 stop times (TaM Montpellier) loads in less than 0.3 seconds on an Apple M2, on macOS and on Linux (release build, download excluded)
+- **Tolerant** — Missing files and damaged rows do not make a feed fail: everything readable is loaded, and `feed.issues` lists the rest
 - **Fast joins** — `FeedIndex` finds the stop times of a trip or a stop, and the points of a shape, without scanning the feed
 - **Cross-platform** — Compiles on iOS / macOS / tvOS / watchOS / visionOS **and Linux** (server-side Swift, Vapor, Docker on x86_64 and ARM64)
 - **DataSource presets** — Pre-configured sources for SNCF, SBB, TaM Montpellier, and more
@@ -337,6 +338,9 @@ Swift packages that read GTFS, as of December 2026:
 Choose another tool if you need trip planning (LocomoSwift does no routing), fares, or a database-backed store: feeds are held in memory.
 
 ## FAQ
+
+**What happens when a feed is incomplete or has errors?**
+It loads anyway, without the parts that cannot be read, and `feed.issues` tells what is missing: `stops.txt:12: skippedRow (3 times)`. Loading fails only if nothing usable is found. To reject any feed with a problem, use `Feed(contentsOfURL: url, mode: .strict)`.
 
 **How do I parse a GTFS feed in Swift?**
 Call `try await Feed(contentsOfURL: url)` with a ZIP URL, a local ZIP, or a folder of GTFS text files.

@@ -19,7 +19,8 @@ struct CSVByteReaderTests {
             while reader.advanceToNextRecord() {
                 var record: [String] = []
                 let values = reader
-                try reader.readRecord(count: count) { _, field in record.append(values.string(field)) }
+                let found = try reader.readRecord { _, field in record.append(values.string(field)) }
+                guard found == count else { throw LSError.headerRecordMismatch }
                 records.append(record)
             }
             return records

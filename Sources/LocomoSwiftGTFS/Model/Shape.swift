@@ -24,7 +24,7 @@ import Foundation
 /// ```swift
 ///   let gtfsField = ShapeField.shapeID.rawValue  //  Returns "shape_id"
 /// ```
-public enum ShapeField: String, Hashable, KeyPathVending, Sendable {
+public enum ShapeField: String, Hashable, Sendable {
     /// Shape ID field.
     case shapeID = "shape_id"
     /// Shape point latitude field.
@@ -37,17 +37,6 @@ public enum ShapeField: String, Hashable, KeyPathVending, Sendable {
     case distanceTraveled = "shape_dist_traveled"
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
-
-    internal var path: AnyKeyPath {
-        switch self {
-        case .shapeID: return \ShapePoint.shapeID
-        case .latitude: return \ShapePoint.latitude
-        case .longitude: return \ShapePoint.longitude
-        case .sequence: return \ShapePoint.sequence
-        case .distanceTraveled: return \ShapePoint.distanceTraveled
-        case .nonstandard: return \ShapePoint.nonstandard
-        }
-    }
 }
 
 // MARK: - ShapePoint
@@ -131,49 +120,37 @@ public struct Shapes: Identifiable, Sendable {
     }
 
     /// Initialize shapes dataset from a CSV string.
+    ///
+    /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
+    ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
     public init(from content: String) throws {
-        var content = content
-        try content.withUTF8 { bytes in
-            var reader = CSVByteReader(bytes)
-            guard let headers: [ShapeField] = try reader.readHeader() else { return }
-            headerFields = headers
-            points.reserveCapacity(reader.estimatedRecordCount)
+        var log = FeedIssueLog(file: "shapes.txt", mode: .strict)
+        try self.init(from: content, log: &log)
+    }
 
-            var identifiers = RowIdentifiers()
-            // Points of a shape follow each other: share its ID between them.
-            var shapeField: CSVByteReader.Field?
-            var shapeID: LSID = ""
-
-            while reader.advanceToNextRecord() {
-                var point = ShapePoint(id: identifiers.next())
-                let values = reader
-                func coordinate(_ field: CSVByteReader.Field) throws -> Double? {
-                    let value = values.double(field)
-                    guard value != nil || values.isBlank(field) else { throw LSAssignError.invalidValue }
-                    return value
+    init(from content: String, log: inout FeedIssueLog) throws {
+        var identifiers = RowIdentifiers()
+        var shapeIDs = StringPool()
+        var sequences = SequenceReader(isLenient: log.isLenient)
+        (headerFields, points) = try CSVByteReader.readTable(
+            content, keys: [.shapeID], expected: [.latitude, .longitude, .sequence], log: &log,
+            makeRow: { ShapePoint(id: identifiers.next()) },
+            assign: { point, column, field, values, log in
+                func coordinate() throws -> Double? {
+                    if let value = values.double(field) { return value }
+                    return try values.optional(field, column, &log) { Double($0) }
                 }
-                try reader.readRecord(count: headers.count) { column, field in
-                    switch headers[column] {
-                    case .shapeID:
-                        if shapeField.map({ values.areEqual($0, field) }) != true {
-                            shapeField = field
-                            shapeID = values.string(field)
-                        }
-                        point.shapeID = shapeID
-                    case .latitude: point.latitude = try coordinate(field)
-                    case .longitude: point.longitude = try coordinate(field)
-                    case .sequence:
-                        guard let number = values.integer(field).flatMap(UInt.init(exactly:)) else {
-                            throw LSAssignError.invalidValue
-                        }
-                        point.sequence = number
-                    case .distanceTraveled: point.distanceTraveled = values.double(field)
-                    case .nonstandard: break
-                    }
+                switch column {
+                case .shapeID: point.shapeID = shapeIDs.string(field, in: values)
+                case .latitude: point.latitude = try coordinate()
+                case .longitude: point.longitude = try coordinate()
+                case .sequence: try sequences.read(field, column, values, &log)
+                case .distanceTraveled: point.distanceTraveled = values.double(field)
+                case .nonstandard: break
                 }
-                points.append(point)
-            }
-        }
+            },
+            finish: { $0.sequence = sequences.next(for: $0.shapeID) }
+        )
     }
 
     /// Initialize shapes dataset from file.

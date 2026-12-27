@@ -70,42 +70,38 @@ public struct ServiceCalendar: Hashable, Identifiable, Sendable {
         self.endDate = endDate
     }
 
-    init(from record: String, using headers: [ServiceCalendarField]) throws {
-        let fields = try record.readRecord()
-        guard fields.count == headers.count else { throw LSError.headerRecordMismatch }
-
-        var values: [ServiceCalendarField: String] = [:]
-        for (header, field) in zip(headers, fields) where header != .nonstandard {
-            values[header] = field.trimmingCharacters(in: .whitespaces)
-        }
-
-        func runs(on day: ServiceCalendarField) throws -> Bool {
-            switch values[day] {
+    fileprivate mutating func assign(
+        _ field: CSVByteReader.Field, to column: ServiceCalendarField, _ values: CSVByteReader, _ log: inout FeedIssueLog
+    ) throws {
+        func runs() throws -> Bool {
+            switch values.trimmed(field) {
             case "1": return true
             case "0": return false
-            case nil: throw LSError.missingRequiredFields
-            default: throw LSError.invalidFieldType
+            case let other:
+                try log.reject(.invalidValue, column: column.rawValue, value: other, error: LSError.invalidFieldType)
+                return false
             }
         }
-        func date(_ field: ServiceCalendarField) throws -> Date {
-            guard let value = values[field] else { throw LSError.missingRequiredFields }
-            guard let date = GTFSDateParsing.date(value) else { throw LSError.invalidFieldType }
-            return date
+        func date() throws -> Date {
+            if let date = GTFSDateParsing.date(values.string(field)) { return date }
+            if !log.skipsRow {
+                try log.reject(.skippedRow, column: column.rawValue, value: values.string(field), error: LSError.invalidFieldType)
+            }
+            return .distantPast
         }
-
-        guard let serviceID = values[.serviceID] else { throw LSError.missingRequiredFields }
-        self.init(
-            serviceID: serviceID,
-            monday: try runs(on: .monday),
-            tuesday: try runs(on: .tuesday),
-            wednesday: try runs(on: .wednesday),
-            thursday: try runs(on: .thursday),
-            friday: try runs(on: .friday),
-            saturday: try runs(on: .saturday),
-            sunday: try runs(on: .sunday),
-            startDate: try date(.startDate),
-            endDate: try date(.endDate)
-        )
+        switch column {
+        case .serviceID: serviceID = values.trimmed(field)
+        case .monday: monday = try runs()
+        case .tuesday: tuesday = try runs()
+        case .wednesday: wednesday = try runs()
+        case .thursday: thursday = try runs()
+        case .friday: friday = try runs()
+        case .saturday: saturday = try runs()
+        case .sunday: sunday = try runs()
+        case .startDate: startDate = try date()
+        case .endDate: endDate = try date()
+        case .nonstandard: break
+        }
     }
 }
 
@@ -121,13 +117,25 @@ public struct ServiceCalendars: Identifiable, Sendable {
         self.calendars = calendars
     }
 
-    /// Initializes from a CSV string.
+    /// Initialize service calendars dataset from a CSV string.
+    ///
+    /// - Throws: The first malformed row or value. ``Feed`` can load the rest of
+    ///   a damaged file instead, see ``Feed/LoadingMode/lenient``.
     public init(from content: String) throws {
-        let records = content.splitRecords()
-        guard let header = records.first else { return }
-        headerFields = try String(header).readHeader()
-        calendars = try records.dropFirst().map {
-            try ServiceCalendar(from: String($0), using: headerFields)
+        var log = FeedIssueLog(file: "calendar.txt", mode: .strict)
+        try self.init(from: content, log: &log)
+    }
+
+    init(from content: String, log: inout FeedIssueLog) throws {
+        let keys: [ServiceCalendarField] = [.serviceID, .startDate, .endDate]
+        let days: [ServiceCalendarField] = [.monday, .tuesday, .wednesday, .thursday, .friday, .saturday, .sunday]
+        (headerFields, calendars) = try CSVByteReader.readTable(
+            content, keys: keys, expected: days, log: &log,
+            makeRow: { ServiceCalendar(serviceID: "", startDate: .distantPast, endDate: .distantPast) },
+            assign: { try $0.assign($2, to: $1, $3, &$4) }
+        )
+        if !log.isLenient, !calendars.isEmpty, !(keys + days).allSatisfy(headerFields.contains) {
+            throw LSError.missingRequiredFields
         }
     }
 
