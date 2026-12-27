@@ -9,7 +9,7 @@
 
 LocomoSwift is a Swift package that reads public transit data: it parses **GTFS Static** (GTFS Schedule) feeds and decodes **GTFS Realtime** trip updates, vehicle positions, and service alerts. It runs on iOS, macOS, tvOS, watchOS, visionOS, and Linux.
 
-It works with any GTFS provider and includes presets for SNCF, Breizhgo, TaM Montpellier, and SBB.
+It works with any GTFS provider and includes 29 presets, from SNCF, Paris, and Eurostar to Berlin, Rome, and Boston.
 
 ```swift
 import LocomoSwift
@@ -30,7 +30,7 @@ print("\(feed.stops?.stops.count ?? 0) stops, \(updates.count) live trips")
 - **Tolerant** — Missing files and damaged rows do not make a feed fail: everything readable is loaded, and `feed.issues` lists the rest
 - **Fast joins** — `FeedIndex` finds the stop times of a trip or a stop, and the points of a shape, without scanning the feed
 - **Cross-platform** — Compiles on iOS / macOS / tvOS / watchOS / visionOS **and Linux** (server-side Swift, Vapor, Docker on x86_64 and ARM64)
-- **DataSource presets** — Pre-configured sources for SNCF, SBB, TaM Montpellier, and more
+- **DataSource presets** — 29 pre-configured sources in Europe, the United States, and Australia; only the Swiss realtime feeds need a key
 - **Custom DataSources** — Inject your own endpoints for any transit provider
 - **API key support** — Built-in authentication via query parameters or HTTP headers
 - **Actor-based concurrency** — Thread-safe realtime cache via Swift's `actor` model
@@ -213,12 +213,12 @@ func boot(_ app: Application) async throws {
 
 ### API Key Authentication
 
-Some providers (like Swiss SBB) require an API key. LocomoSwift supports two authentication methods:
+Some providers (like SBB, for realtime) require an API key. LocomoSwift supports two authentication methods:
 
 ```swift
 // Option 1: Use a preset and inject your API key
 let mySBB = DataSource.sbb.withAuthentication(
-    .queryParam(name: "api_key", value: "YOUR_KEY")
+    .header(name: "Authorization", value: "Bearer YOUR_KEY")
 )
 let updates = try await manager.fetchTripUpdates(from: mySBB)
 
@@ -317,11 +317,36 @@ GTFS-RT v2.0 is exposed as Swift types, except the experimental `stop` and `trip
 | `.sncfIntercites` | `sncf-intercites` | ✅ | Trip Updates, Alerts | ❌ | 24h | 120s |
 | `.breizhgoTER` | `breizhgo-ter` | ✅ | Trip Updates, Alerts | ❌ | 24h | 120s |
 | `.tamMontpellier` | `tam-montpellier` | ✅ | All three | ❌ | 7 days | 60s |
-| `.sbb` | `sbb` | ✅ | Trip Updates, Alerts | ✅ API key | ~6 months | 30s |
+| `.sbb` | `sbb` | ✅ | Trip Updates, Alerts | Realtime only | 3 days | 60s |
+| `.trenitaliaFrance` | `trenitalia-fr` | ✅ | Trip Updates | ❌ | 24h | 60s |
+| `.eurostar` | `eurostar` | ✅ | Trip Updates, Alerts | ❌ | 24h | 60s |
+| `.flixbus` | `flixbus-eu` | ✅ | Trip Updates | ❌ | 24h | 60s |
+| `.idfMobilites` | `idf-mobilites` | ✅ | — | ❌ | 24h | — |
+| `.starRennes` | `star-rennes` | ✅ | All three | ❌ | 24h | 60s |
+| `.naolibNantes` | `naolib-nantes` | ✅ | Trip Updates, Alerts | ❌ | 24h | 60s |
+| `.tisseoToulouse` | `tisseo-toulouse` | ✅ | Trip Updates, Alerts | ❌ | 24h | 60s |
+| `.ileviaLille` | `ilevia-lille` | ✅ | Trip Updates | ❌ | 24h | 60s |
+| `.lignesAzurNice` | `lignes-azur-nice` | ✅ | Trip Updates, Vehicle Positions | ❌ | 24h | 60s |
+| `.bibusBrest` | `bibus-brest` | ✅ | All three | ❌ | 24h | 60s |
+| `.ctsStrasbourg` | `cts-strasbourg` | ✅ | — | ❌ | 24h | — |
+| `.renfe` | `renfe` | ✅ | Trip Updates, Vehicle Positions | ❌ | 24h | 60s |
+| `.renfeCercanias` | `renfe-cercanias` | ✅ | All three | ❌ | 24h | 60s |
+| `.cpPortugal` | `cp-portugal` | ✅ | — | ❌ | 24h | — |
+| `.carrisMetropolitana` | `carris-metropolitana` | ✅ | Vehicle Positions, Alerts | ❌ | 24h | 60s |
+| `.romaMobilita` | `roma-mobilita` | ✅ | All three | ❌ | 24h | 60s |
+| `.pidPrague` | `pid-prague` | ✅ | All three | ❌ | 24h | 60s |
+| `.vbbBerlin` | `vbb-berlin` | ✅ | Trip Updates | ❌ | 24h | 60s |
+| `.ovapiNetherlands` | `ovapi-nl` | ✅ | All three | ❌ | 24h | 60s |
+| `.enturNorway` | `entur-norway` | ✅ | All three | ❌ | 24h | 60s |
+| `.hslHelsinki` | `hsl-helsinki` | ✅ | All three | ❌ | 24h | 60s |
+| `.mbtaBoston` | `mbta-boston` | ✅ | All three | ❌ | 24h | 60s |
+| `.translinkQueensland` | `translink-seq` | ✅ | All three | ❌ | 24h | 60s |
 
 > **Note:** SNCF publishes TER, TGV, and Intercités in one feed, so the three `.sncf…` presets load the same data. Filter by route or agency to separate them.
 
-> **Note:** The SBB preset ships without an API key. Register at [opentransportdata.swiss](https://opentransportdata.swiss) to obtain one, then use `.sbb.withAuthentication(...)`.
+> **Note:** The SBB timetable needs no key, but its realtime feeds do. Register at [opentransportdata.swiss](https://opentransportdata.swiss) to obtain one, then use `.sbb.withAuthentication(...)`.
+
+> **Note:** `.sbb`, `.idfMobilites`, `.carrisMetropolitana`, `.romaMobilita`, `.vbbBerlin`, `.ovapiNetherlands`, `.enturNorway`, `.hslHelsinki`, and `.translinkQueensland` cover whole regions or countries, with 5 to 20 million stop times. Load them on a server rather than on a phone.
 
 ## How It Compares
 

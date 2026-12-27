@@ -3,6 +3,16 @@
 This project follows [Semantic Versioning](https://semver.org).
 Earlier versions are described on the [releases page](https://github.com/RailMapiOS/LocomoSwift/releases).
 
+## 1.5.1 (unreleased)
+
+### Added
+
+- 23 presets that need no key. France: Trenitalia, Île-de-France Mobilités, Rennes, Nantes, Toulouse, Lille, Nice, Brest, and Strasbourg. Europe: Eurostar, FlixBus, Renfe, Renfe Cercanías, CP, Carris Metropolitana, Rome, Prague, Berlin-Brandenburg, the Netherlands, Norway, and Helsinki. Elsewhere: Boston and South East Queensland.
+
+### Fixed
+
+- The SBB preset points to the provider's current addresses. The previous ones no longer exist. Its key is now sent as `.header(name: "Authorization", value: "Bearer YOUR_KEY")`, and only the realtime feeds need it.
+
 ## 1.5.0 (unreleased)
 
 ### Added
