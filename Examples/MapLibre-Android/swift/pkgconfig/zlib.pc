@@ -1,0 +1,7 @@
+# On Linux, ZIPFoundation asks pkg-config for zlib, and would get the library of
+# the computer. This one has no path, so the linker takes the zlib of the NDK.
+Name: zlib
+Description: zlib of the Android NDK
+Version: 1.3
+Libs: -lz
+Cflags:

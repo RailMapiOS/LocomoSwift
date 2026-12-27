@@ -68,6 +68,36 @@ jobs:
           export ANDROID_NDK_HOME=$(ls -d /ndk/30.*)
           swift build --swift-sdk ${{ matrix.arch }}-unknown-linux-android28 --static-swift-stdlib
 
+  build-android-example:
+    name: Build (Android example)
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.4.4-noble
+      volumes:
+        - /usr/local/lib/android/sdk:/android-sdk
+    env:
+      ANDROID_HOME: /android-sdk
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install the Swift SDK for Android
+        # Same version as the container.
+        run: >
+          swift sdk install
+          https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz
+          --checksum 02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770
+
+      - name: Build
+        working-directory: Examples/MapLibre-Android
+        run: ./gradlew assembleDebug --console=plain
+
   test-linux-arm64:
     name: Test (Linux ARM64)
     # Native ARM runner — free for public repos, no QEMU emulation.

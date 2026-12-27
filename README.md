@@ -236,7 +236,7 @@ To use it from a Kotlin app, build a dynamic library that exposes your own funct
 )
 ```
 
-Such a library takes about 55 MB (22 MB compressed), most of it for Foundation and its language data.
+Such a library takes about 55 MB (22 MB compressed), most of it for Foundation and its language data. [MapLibre on Android](Examples/MapLibre-Android) is a complete app.
 
 ### API Key Authentication
 
@@ -375,6 +375,13 @@ GTFS-RT v2.0 is exposed as Swift types, except the experimental `stop` and `trip
 > **Note:** The SBB timetable needs no key, but its realtime feeds do. Register at [opentransportdata.swiss](https://opentransportdata.swiss) to obtain one, then use `.sbb.withAuthentication(...)`.
 
 > **Note:** `.sbb`, `.idfMobilites`, `.carrisMetropolitana`, `.romaMobilita`, `.vbbBerlin`, `.ovapiNetherlands`, `.enturNorway`, `.hslHelsinki`, and `.translinkQueensland` cover whole regions or countries, with 5 to 20 million stop times. Load them on a server rather than on a phone.
+
+## Examples
+
+Two apps draw a Eurostar train on a map with [MapLibre](https://maplibre.org):
+
+- [MapLibre on iOS](Examples/MapLibre-iOS), in SwiftUI
+- [MapLibre on Android](Examples/MapLibre-Android), in Kotlin, where LocomoSwift reads the schedule
 
 ## How It Compares
 
