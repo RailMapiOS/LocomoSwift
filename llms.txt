@@ -2,7 +2,7 @@
 
 > Swift package that parses GTFS Static (GTFS Schedule) feeds and decodes GTFS Realtime trip updates, vehicle positions, and service alerts. Runs on iOS 15+, macOS 12+, tvOS 15+, watchOS 8+, visionOS, and Linux. Requires Swift 6.2. MIT license.
 
-Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.3.0")`
+Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.4.0")`
 
 Products: `LocomoSwift` (everything), `LocomoSwiftGTFS` (static only), `LocomoSwiftRT` (realtime, depends on `LocomoSwiftGTFS`).
 

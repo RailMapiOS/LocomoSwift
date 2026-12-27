@@ -5,6 +5,8 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 
 ## Unreleased
 
+## 1.4.0 — 2026-12-27
+
 ### Added
 
 - `calendar.txt` support: `Feed.serviceCalendars`, `ServiceCalendars`, `ServiceCalendar`. A feed folder may now omit `calendar_dates.txt` when it has `calendar.txt`.
