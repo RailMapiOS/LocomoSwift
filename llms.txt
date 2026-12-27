@@ -1,0 +1,36 @@
+# LocomoSwift
+
+> Swift package that parses GTFS Static (GTFS Schedule) feeds and decodes GTFS Realtime trip updates, vehicle positions, and service alerts. Runs on iOS 15+, macOS 12+, tvOS 15+, watchOS 8+, visionOS, and Linux. Requires Swift 6.2. MIT license.
+
+Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.3.0")`
+
+Products: `LocomoSwift` (everything), `LocomoSwiftGTFS` (static only), `LocomoSwiftRT` (realtime, depends on `LocomoSwiftGTFS`).
+
+```swift
+import LocomoSwift
+
+let feed = try await Feed(from: .sncfTER)                   // or Feed(contentsOfURL: zipOrFolderURL)
+let manager = RealtimeManager()                             // actor, caches per source and feed type
+let updates = try await manager.fetchTripUpdates(from: .sncfTER)
+```
+
+Things to know:
+
+- Collections on `Feed` are optional: `agencies`, `routes`, `stops`, `trips`, `stopTimes`, `serviceCalendars` (calendar.txt), `calendarDates` (calendar_dates.txt), `shapes`.
+- Presets: `.sncfTER`, `.sncfTGV`, `.sncfIntercites` (all three load the same SNCF feed), `.breizhgoTER`, `.tamMontpellier`, `.sbb` (needs an API key through `withAuthentication(_:)`). Use `DataSource(...)` for any other provider.
+- `StopTime.arrival` and `.departure` are dates on the reference day 2000-01-01 in the agency's time zone. GTFS times past midnight, such as 25:30:00, fall on 2000-01-02.
+- `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. To combine static and realtime data, join on the trip ID.
+- Not supported: fares, frequencies, transfers, feed_info, trip planning.
+
+## Documentation
+
+- [README](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/README.md): features, quick start, recipe for live delays at a station, support tables, FAQ
+- [Getting started](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md): load feeds, read their data, service days, Linux
+- [Data sources](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md): presets, custom providers, API keys
+- [Realtime](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftRT/LocomoSwiftRT.docc/FetchingRealtimeData.md): trip updates, vehicle positions, alerts, caching, custom decoders
+- [Shapes](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md): polylines and MapKit
+
+## Optional
+
+- [Changelog](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/CHANGELOG.md)
+- [Contributing](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/CONTRIBUTING.md): how to add a provider preset

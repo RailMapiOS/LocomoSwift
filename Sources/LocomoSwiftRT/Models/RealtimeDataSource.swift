@@ -10,17 +10,17 @@
 import Foundation
 import LocomoSwiftGTFS
 
-/// Fetches GTFS Realtime trip updates from a configured ``DataSource``.
+/// Fetches GTFS Realtime trip updates from a configured `DataSource`.
 public protocol TripUpdateFetching {
     func fetchTripUpdates(from source: DataSource) async throws -> [RealtimeTripUpdate]
 }
 
-/// Fetches GTFS Realtime vehicle positions from a configured ``DataSource``.
+/// Fetches GTFS Realtime vehicle positions from a configured `DataSource`.
 public protocol VehiclePositionFetching {
     func fetchVehiclePositions(from source: DataSource) async throws -> [RealtimeVehiclePosition]
 }
 
-/// Fetches GTFS Realtime service alerts from a configured ``DataSource``.
+/// Fetches GTFS Realtime service alerts from a configured `DataSource`.
 public protocol ServiceAlertFetching {
     func fetchServiceAlerts(from source: DataSource) async throws -> [RealtimeServiceAlert]
 }

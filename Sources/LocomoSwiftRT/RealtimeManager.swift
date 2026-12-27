@@ -48,7 +48,7 @@ public actor RealtimeManager: RealtimeDataSource {
 
     /// Fetches and decodes the entire ``RealtimeFeed`` for the given feed type.
     ///
-    /// Subsequent calls within the source's ``DataSource/realtimeCacheTTL``
+    /// Subsequent calls within the source's `DataSource.realtimeCacheTTL`
     /// return the cached result without making a network request. Use
     /// ``clearCache()`` to force a fresh fetch.
     public func fetchFeed(from source: DataSource, feedType: RealtimeFeedType) async throws -> RealtimeFeed {

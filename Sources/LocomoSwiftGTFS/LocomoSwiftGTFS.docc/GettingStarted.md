@@ -113,7 +113,13 @@ S2,Bravo,48.8606,2.3376
 let stops = try Stops(from: csv)
 ```
 
-The same pattern works for ``Agencies``, ``Routes``, ``Trips``, ``StopTimes`` (which also takes a `timeZone:`), ``CalendarDates``, and ``Shapes``.
+The same pattern works for ``Agencies``, ``Routes``, ``Trips``, ``StopTimes`` (which also takes a `timeZone:`), ``ServiceCalendars``, ``CalendarDates``, and ``Shapes``.
+
+## Times and Service Days
+
+GTFS times count from the start of the service day and may exceed 24 hours: a 1:30 AM stop on last night's train is written `25:30:00`. ``StopTime/arrival`` and ``StopTime/departure`` are expressed on the reference day 2000-01-01 in the agency's time zone, so that stop falls on 2000-01-02 at 01:30. Compare them to order stops. To get a real departure time, add the offset from the reference day to noon minus 12 hours on the service date, in the agency's time zone: that is midnight, except on days when the clocks change.
+
+A trip runs on the days its ``Trip/serviceID`` is active. ``Feed/serviceCalendars`` holds the weekly patterns from `calendar.txt`, and ``Feed/calendarDates`` the added (`1`) and removed (`2`) dates from `calendar_dates.txt`. A feed may provide either file or both.
 
 ## Keep Extracted Files
 
