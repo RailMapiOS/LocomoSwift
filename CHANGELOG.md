@@ -3,7 +3,7 @@
 This project follows [Semantic Versioning](https://semver.org).
 Earlier versions are described on the [releases page](https://github.com/RailMapiOS/LocomoSwift/releases).
 
-## 2.0.0 (unreleased)
+## 2.0.0 — 2026-12-27
 
 The [migration guide](https://github.com/RailMapiOS/LocomoSwift/blob/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md) shows how to update your code.
 
