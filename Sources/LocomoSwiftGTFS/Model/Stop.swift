@@ -69,16 +69,22 @@ public enum StopLocationType: UInt, Hashable, Sendable {
   case boardingArea = 4
 }
 
+/// Whether a stop, or the vehicle of a trip, can be used in a wheelchair.
+///
 /// - Tag: Accessibility
 public enum Accessibility: UInt, Hashable, Sendable {
+  /// Not known. For a platform, the value of its station applies.
   case unknownOrInherits = 0
+  /// Possible at least for some vehicles, or for one passenger.
   case partialOrFull = 1
-  case none = 2
+  /// Not possible.
+  case notAccessible = 2
 }
 
 /// A representation of a single Stop record.
 public struct Stop: Hashable, Identifiable, Sendable {
-  public let id = UUID()
+  /// The ``stopID``.
+  public var id: LSID { stopID }
   public var stopID: LSID = ""
   public var code: StopCode?
   public var name: String?
@@ -93,7 +99,6 @@ public struct Stop: Hashable, Identifiable, Sendable {
   public var accessibility: Accessibility?
   public var levelID: LSID?
   public var platformCode: String?
-    public var nonstandard: String? = nil
 
   public init(
         stopID: LSID = "Unidentified stop",
@@ -182,26 +187,6 @@ public struct Stop: Hashable, Identifiable, Sendable {
     [StopField.stopID]
 }
 
-extension Stop: Equatable {
-  public static func == (lhs: Stop, rhs: Stop) -> Bool {
-    return
-      lhs.stopID == rhs.stopID &&
-      lhs.code == rhs.code &&
-      lhs.name == rhs.name &&
-      lhs.details == rhs.details &&
-      lhs.latitude == rhs.latitude &&
-      lhs.longitude == rhs.longitude &&
-      lhs.zoneID == rhs.zoneID &&
-      lhs.url == rhs.url &&
-      lhs.locationType == rhs.locationType &&
-      lhs.parentStationID == rhs.parentStationID &&
-      lhs.timeZone == rhs.timeZone &&
-      lhs.accessibility == rhs.accessibility &&
-      lhs.levelID == rhs.levelID &&
-      lhs.platformCode == rhs.platformCode
-  }
-}
-
 extension Stop: CustomStringConvertible {
     public var description: String {
     return "Stop: \(self.stopID)"
@@ -211,12 +196,15 @@ extension Stop: CustomStringConvertible {
 // MARK: - Stops
 
 /// A representation of a complete Stops dataset.
-public struct Stops: Identifiable, Sendable {
+public struct Stops: Identifiable, RandomAccessCollection, Sendable {
   public let id = UUID()
   public var headerFields = [StopField]()
   public var stops = [Stop]()
 
-  subscript(index: Int) -> Stop {
+  public var startIndex: Int { stops.startIndex }
+  public var endIndex: Int { stops.endIndex }
+
+  public subscript(index: Int) -> Stop {
     get {
       return stops[index]
     }
@@ -263,7 +251,7 @@ public struct Stops: Identifiable, Sendable {
   }
 }
 
-extension Stops: Sequence {
+extension Stops {
   public typealias Iterator = IndexingIterator<[Stop]>
 
   public func makeIterator() -> Iterator {

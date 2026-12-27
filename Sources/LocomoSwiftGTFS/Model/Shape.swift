@@ -95,12 +95,15 @@ extension ShapePoint: CustomStringConvertible {
 /// A collection of shape points parsed from a GTFS shapes.txt file.
 ///
 /// - Tag: Shapes
-public struct Shapes: Identifiable, Sendable {
+public struct Shapes: Identifiable, RandomAccessCollection, Sendable {
     public let id = UUID()
     public var headerFields = [ShapeField]()
     public var points = [ShapePoint]()
 
-    subscript(index: Int) -> ShapePoint {
+    public var startIndex: Int { points.startIndex }
+    public var endIndex: Int { points.endIndex }
+
+    public subscript(index: Int) -> ShapePoint {
         get {
             return points[index]
         }
@@ -143,7 +146,7 @@ public struct Shapes: Identifiable, Sendable {
                 func coordinate() throws -> Double {
                     if let value = values.double(field) { return value }
                     if !log.skipsRow {
-                        try log.reject(.skippedRow, column: column.rawValue, value: values.string(field), error: LSAssignError.invalidValue)
+                        try log.reject(.skippedRow, column: column.rawValue, value: values.string(field))
                     }
                     return 0
                 }
@@ -181,7 +184,7 @@ public struct Shapes: Identifiable, Sendable {
     }
 }
 
-extension Shapes: Sequence {
+extension Shapes {
     public typealias Iterator = IndexingIterator<[ShapePoint]>
 
     public func makeIterator() -> Iterator {

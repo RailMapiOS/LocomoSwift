@@ -15,12 +15,12 @@ struct FeedLoadingTests {
     func loadsFromLocalFolder() async throws {
         let feed = try await Feed(contentsOfURL: Fixtures.miniGTFSFolderURL)
 
-        #expect(feed.agencies?.count == 1)
-        #expect(feed.routes?.routes.count == 1)
-        #expect(feed.stops?.stops.count == 4)
-        #expect(feed.trips?.trips.count == 2)
-        #expect(feed.stopTimes?.stopTimes.count == 6)
-        #expect(feed.calendarDates?.dates.count == 2)
+        #expect(feed.agencies.count == 1)
+        #expect(feed.routes.count == 1)
+        #expect(feed.stops.count == 4)
+        #expect(feed.trips.count == 2)
+        #expect(feed.stopTimes.count == 6)
+        #expect(feed.calendarDates.count == 2)
     }
 
     @Test("Loading the MiniGTFS.zip via a file:// URL yields a feed equivalent to the folder version")
@@ -28,17 +28,17 @@ struct FeedLoadingTests {
         let folder = try await Feed(contentsOfURL: Fixtures.miniGTFSFolderURL)
         let zipped = try await Feed(contentsOfURL: Fixtures.miniGTFSZipURL)
 
-        #expect(folder.agencies?.count == zipped.agencies?.count)
-        #expect(folder.stops?.stops.count == zipped.stops?.stops.count)
-        #expect(folder.trips?.trips.count == zipped.trips?.trips.count)
-        #expect(folder.stopTimes?.stopTimes.count == zipped.stopTimes?.stopTimes.count)
+        #expect(folder.agencies.count == zipped.agencies.count)
+        #expect(folder.stops.count == zipped.stops.count)
+        #expect(folder.trips.count == zipped.trips.count)
+        #expect(folder.stopTimes.count == zipped.stopTimes.count)
 
-        let folderStopIDs = (folder.stops?.stops.map(\.stopID) ?? []).sorted()
-        let zippedStopIDs = (zipped.stops?.stops.map(\.stopID) ?? []).sorted()
+        let folderStopIDs = (folder.stops.stops.map(\.stopID)).sorted()
+        let zippedStopIDs = (zipped.stops.stops.map(\.stopID)).sorted()
         #expect(folderStopIDs == zippedStopIDs)
 
-        let folderTripIDs = (folder.trips?.trips.map(\.tripID) ?? []).sorted()
-        let zippedTripIDs = (zipped.trips?.trips.map(\.tripID) ?? []).sorted()
+        let folderTripIDs = (folder.trips.trips.map(\.tripID)).sorted()
+        let zippedTripIDs = (zipped.trips.trips.map(\.tripID)).sorted()
         #expect(folderTripIDs == zippedTripIDs)
     }
 
@@ -56,7 +56,7 @@ struct FeedLoadingTests {
     @Test("Every stop time has an arrival and a departure")
     func stopTimesHaveTimes() async throws {
         let feed = try await Feed(contentsOfURL: Fixtures.miniGTFSFolderURL)
-        let stopTimes = try #require(feed.stopTimes)
+        let stopTimes = feed.stopTimes
         #expect(stopTimes.stopTimes.allSatisfy { $0.arrival != nil })
         #expect(stopTimes.stopTimes.allSatisfy { $0.departure != nil })
     }

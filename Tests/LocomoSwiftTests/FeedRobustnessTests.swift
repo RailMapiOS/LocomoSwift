@@ -68,7 +68,7 @@ struct FeedRobustnessTests {
     @Test("The bundled SNCF export loads with every stop time dated")
     func sncfExport() async throws {
         let feed = try await Feed(contentsOfURL: try #require(Fixtures.sncfZipURL))
-        let stopTimes = try #require(feed.stopTimes?.stopTimes)
+        let stopTimes = feed.stopTimes
         #expect(stopTimes.count == 22_604)
         #expect(stopTimes.allSatisfy { $0.arrival != nil && $0.departure != nil })
     }
@@ -79,7 +79,7 @@ struct FeedRobustnessTests {
     func stopFields() throws {
         let stop = try #require(try Stops(from: "stop_id,stop_lat,stop_lon,location_type,wheelchair_boarding\nS1,48.8,2.3,1,2").stops.first)
         #expect(stop.locationType == .station)
-        #expect(stop.accessibility == Accessibility.none)
+        #expect(stop.accessibility == .notAccessible)
         #expect(stop == stop)
     }
 
@@ -130,7 +130,7 @@ struct FeedRobustnessTests {
         "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,2,1,1,1,1,0,0,20260101,20261231",
     ])
     func invalidServiceCalendar(csv: String) {
-        #expect(throws: LSError.self) { try ServiceCalendars(from: csv) }
+        #expect(throws: FeedIssue.self) { try ServiceCalendars(from: csv) }
     }
 
     @Test("A folder needs calendar.txt or calendar_dates.txt, not both")
@@ -141,13 +141,13 @@ struct FeedRobustnessTests {
         try calendarCSV.write(to: calendarURL, atomically: true, encoding: .utf8)
 
         let both = try await Feed(contentsOfURL: dir)
-        #expect(both.serviceCalendars?.calendars.count == 1)
-        #expect(both.calendarDates?.dates.count == 2)
+        #expect(both.serviceCalendars.count == 1)
+        #expect(both.calendarDates.count == 2)
 
         try FileManager.default.removeItem(at: dir.appendingPathComponent("calendar_dates.txt"))
         let calendarOnly = try await Feed(contentsOfURL: dir)
-        #expect(calendarOnly.serviceCalendars?.calendars.count == 1)
-        #expect(calendarOnly.calendarDates == nil)
+        #expect(calendarOnly.serviceCalendars.count == 1)
+        #expect(calendarOnly.calendarDates.isEmpty)
 
         try FileManager.default.removeItem(at: calendarURL)
         await #expect(throws: (any Error).self) { try await Feed(contentsOfURL: dir, mode: .strict) }

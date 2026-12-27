@@ -32,11 +32,11 @@ public struct FeedIndex: Sendable {
     private let pointsByShape: [LSID: [Range<Int>]]
 
     public init(_ feed: Feed) {
-        routes = Self.firstByID(feed.routes?.routes ?? [], \.routeID)
-        stops = Self.firstByID(feed.stops?.stops ?? [], \.stopID)
-        trips = Self.firstByID(feed.trips?.trips ?? [], \.tripID)
-        stopTimes = feed.stopTimes?.stopTimes ?? []
-        shapePoints = feed.shapes?.points ?? []
+        routes = Self.firstByID(feed.routes.routes, \.routeID)
+        stops = Self.firstByID(feed.stops.stops, \.stopID)
+        trips = Self.firstByID(feed.trips.trips, \.tripID)
+        stopTimes = feed.stopTimes.stopTimes
+        shapePoints = feed.shapes.points
         stopTimesByTrip = Self.runs(in: stopTimes, \.tripID)
         stopTimesByStop = Self.runs(in: stopTimes, \.stopID)
         pointsByShape = Self.runs(in: shapePoints, \.shapeID)

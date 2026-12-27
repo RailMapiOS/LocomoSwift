@@ -164,12 +164,15 @@ extension StopTime: CustomStringConvertible {
 // MARK: - StopTimes
 
 /// - Tag: StopTimes
-public struct StopTimes: Identifiable, Sendable {
+public struct StopTimes: Identifiable, RandomAccessCollection, Sendable {
     public let id = UUID()
     public var headerFields = [StopTimeField]()
     public var stopTimes = [StopTime]()
     
-    subscript(index: Int) -> StopTime {
+    public var startIndex: Int { stopTimes.startIndex }
+    public var endIndex: Int { stopTimes.endIndex }
+
+    public subscript(index: Int) -> StopTime {
         get {
             return stopTimes[index]
         }
@@ -243,7 +246,7 @@ public struct StopTimes: Identifiable, Sendable {
     }
 }
 
-extension StopTimes: Sequence {
+extension StopTimes {
     public typealias Iterator = IndexingIterator<[StopTime]>
     
     public func makeIterator() -> Iterator {

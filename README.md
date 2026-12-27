@@ -17,7 +17,7 @@ import LocomoSwift
 let feed = try await Feed(from: .sncfTER)
 let updates = try await RealtimeManager().fetchTripUpdates(from: .sncfTER)
 
-print("\(feed.stops?.stops.count ?? 0) stops, \(updates.count) live trips")
+print("\(feed.stops.count) stops, \(updates.count) live trips")
 ```
 
 **Contents:** [Features](#features) · [Installation](#installation) · [Quick Start](#quick-start) · [Recipe: live delays at a station](#recipe-live-delays-at-a-station) · [GTFS support](#gtfs-data-support) · [Presets](#datasource-presets) · [Comparison](#how-it-compares) · [FAQ](#faq) · [Documentation](#documentation)
@@ -81,10 +81,10 @@ let url = URL(string: "https://example.com/gtfs.zip")!
 let otherFeed = try await Feed(contentsOfURL: url)
 
 // Access transit data
-feed.agencies?.forEach { print($0.name) }
-feed.routes?.forEach   { print($0.shortName ?? "?") }
-feed.stops?.forEach    { print($0.name ?? "Unnamed") }
-feed.shapes?.shapeIDs.forEach { print("Shape: \($0)") }
+for agency in feed.agencies { print(agency.name) }
+for route in feed.routes { print(route.shortName ?? "?") }
+for stop in feed.stops { print(stop.name ?? "Unnamed") }
+for shapeID in feed.shapes.shapeIDs { print("Shape: \(shapeID)") }
 ```
 
 ### Parse Without the Filesystem
@@ -161,7 +161,7 @@ import LocomoSwift
 let feed = try await Feed(from: .sncfTER)
 let updates = try await RealtimeManager().fetchTripUpdates(from: .sncfTER)
 
-let stopIDs = Set(feed.stops?.filter { $0.name == "Rennes" }.map(\.stopID) ?? [])
+let stopIDs = Set(feed.stops.filter { $0.name == "Rennes" }.map(\.stopID))
 let index = FeedIndex(feed)
 
 for update in updates {
@@ -206,7 +206,7 @@ import LocomoSwiftGTFS
 func boot(_ app: Application) async throws {
     app.get("feeds", "sncf", "stops") { req async throws -> [StopDTO] in
         let feed = try await Feed(from: .sncfTER)
-        return feed.stops?.stops.map(StopDTO.init) ?? []
+        return feed.stops.map(StopDTO.init)
     }
 }
 ```

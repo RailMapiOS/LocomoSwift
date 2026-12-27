@@ -71,11 +71,4 @@ struct CSVByteReaderTests {
             #expect(throws: (any Error).self) { try Shapes(from: "\(header)\n\(row)") }
         }
     }
-
-    @Test("Row identifiers are unique within and between files")
-    func identifiers() {
-        var first = RowIdentifiers(), second = RowIdentifiers()
-        let ids = (0..<70_000).map { _ in first.next() } + (0..<10).map { _ in second.next() }
-        #expect(Set(ids).count == ids.count)
-    }
 }

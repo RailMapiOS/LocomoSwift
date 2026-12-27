@@ -38,7 +38,7 @@ extension Feed {
     /// Returns the realtime status of a trip — currently a stub returning
     /// a not-delayed/not-cancelled placeholder.
     public func realtimeStatus(for tripID: String) -> TripRealtimeStatus? {
-        guard trips?.trips.contains(where: { $0.tripID == tripID }) == true else {
+        guard trips.contains(where: { $0.tripID == tripID }) else {
             return nil
         }
         // TODO: derive from applied realtime updates once stored.

@@ -62,8 +62,11 @@ let feed = try await Feed(from: source)
 - ``Routes``
 - ``Stop``
 - ``Stops``
+- ``Accessibility``
 - ``Trip``
 - ``Trips``
+- ``Direction``
+- ``BikesAllowed``
 - ``StopTime``
 - ``StopTimes``
 - ``BoardingType``

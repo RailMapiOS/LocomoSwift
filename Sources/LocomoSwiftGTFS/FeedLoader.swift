@@ -65,16 +65,20 @@ struct FeedLoader: Sendable {
         async let shapes = load("shapes.txt") { try Shapes(from: $0, log: &$1) }
 
         var feed = Feed()
-        feed.agencies = try await agencies.table
-        feed.routes = try await routes.table
-        feed.stops = try await stops.table
-        feed.trips = try await trips.table
-        feed.stopTimes = try await stopTimes.table
-        feed.serviceCalendars = try await calendars.table
-        feed.calendarDates = try await calendarDates.table
-        feed.shapes = try await shapes.table
+        if let table = try await agencies.table { feed.agencies = table }
+        if let table = try await routes.table { feed.routes = table }
+        if let table = try await stops.table { feed.stops = table }
+        if let table = try await trips.table { feed.trips = table }
+        if let table = try await stopTimes.table { feed.stopTimes = table }
+        let weekly = try await calendars.table, exceptions = try await calendarDates.table
+        if let weekly { feed.serviceCalendars = weekly }
+        if let exceptions { feed.calendarDates = exceptions }
+        if let table = try await shapes.table { feed.shapes = table }
 
-        if mode == .strict, feed.agencies?.agencies.isEmpty != false { throw LSError.missingRequiredFields }
+        if mode == .strict, feed.agencies.isEmpty {
+            var log = FeedIssueLog(file: "agency.txt", mode: mode)
+            try log.reject(.missingFile)
+        }
 
         feed.issues = try await agencies.issues
         feed.issues += try await routes.issues
@@ -84,19 +88,17 @@ struct FeedLoader: Sendable {
         feed.issues += try await calendars.issues
         feed.issues += try await calendarDates.issues
         feed.issues += try await shapes.issues
-        if feed.serviceCalendars == nil, feed.calendarDates == nil {
+        if weekly == nil, exceptions == nil {
             // Either calendar file may be omitted, but not both.
             var log = FeedIssueLog(file: "calendar.txt", mode: mode)
-            try log.reject(.missingFile, error: LSError.fileNotFound)
+            try log.reject(.missingFile)
             feed.issues += log.issues
         }
 
         // Tolerating a damaged feed is not accepting anything as a feed.
-        let rowCounts = [
-            feed.agencies?.agencies.count, feed.routes?.routes.count, feed.stops?.stops.count,
-            feed.trips?.trips.count, feed.stopTimes?.stopTimes.count,
-        ]
-        guard rowCounts.contains(where: { $0 ?? 0 > 0 }) else { throw LSError.missingRequiredFields }
+        guard !(feed.agencies.isEmpty && feed.routes.isEmpty && feed.stops.isEmpty
+                && feed.trips.isEmpty && feed.stopTimes.isEmpty)
+        else { throw LSError.missingRequiredFields }
         return feed
     }
 
@@ -110,11 +112,11 @@ struct FeedLoader: Sendable {
         do {
             data = try container.contents(of: fileName)
         } catch {
-            try log.reject(.unreadableFile, error: error)
+            try log.reject(.unreadableFile, reason: error)
             return (nil, log.issues)
         }
         guard let data else {
-            if isRequired { try log.reject(.missingFile, error: LSError.fileNotFound) }
+            if isRequired { try log.reject(.missingFile) }
             return (nil, log.issues)
         }
         if data.isEmpty, isRequired { log.record(.missingFile) }
@@ -125,7 +127,7 @@ struct FeedLoader: Sendable {
     /// Decodes a file that should be UTF-8, but may come from an older tool.
     static func text(from data: Data, _ log: inout FeedIssueLog) throws -> String {
         if let text = String(data: data, encoding: .utf8) { return text }
-        try log.reject(.invalidEncoding, error: LSError.invalidFieldType)
+        try log.reject(.invalidEncoding)
 
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
            let text = String(data: data, encoding: .utf16) {

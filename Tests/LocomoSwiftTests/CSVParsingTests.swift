@@ -50,12 +50,12 @@ struct CSVParsingTests {
         #expect(agencies.isValid)
     }
 
-    @Test("A header row with fewer columns than the data row throws LSError.headerRecordMismatch")
+    @Test("A header row with fewer columns than the data row throws an issue")
     func malformedRecordThrows() throws {
         let csv = "stop_id,stop_name,stop_lat\nS1,Alpha,48.0,2.3\n"
-        #expect(throws: LSError.self) {
-            _ = try Stops(from: csv)
-        }
+        let issue = #expect(throws: FeedIssue.self) { try Stops(from: csv) }
+        #expect(issue?.line == 2)
+        #expect(issue?.localizedDescription == "stops.txt:2: skippedRow: \(LSError.headerRecordMismatch.localizedDescription)")
     }
 
     @Test("A header-only file (no data rows) returns an empty collection without throwing")

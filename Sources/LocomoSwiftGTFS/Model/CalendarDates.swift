@@ -74,7 +74,7 @@ public struct CalendarDate: Hashable, Identifiable, Sendable {
     ) throws {
         func reject() throws {
             guard !log.skipsRow else { return }
-            try log.reject(.skippedRow, column: column.rawValue, value: values.string(field), error: LSError.invalidFieldType)
+            try log.reject(.skippedRow, column: column.rawValue, value: values.string(field))
         }
         switch column {
         case .serviceID: serviceID = serviceIDs.string(field, in: values)

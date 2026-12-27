@@ -28,8 +28,8 @@ struct IncompleteFeedTests {
         let feed = try await Feed(contentsOfURL: folder, mode: mode)
         let zipped = try await Feed(contentsOfURL: zip, mode: mode)
         #expect(zipped.issues == feed.issues)
-        #expect(zipped.stopTimes?.stopTimes == feed.stopTimes?.stopTimes)
-        #expect(zipped.stops?.stops == feed.stops?.stops)
+        #expect(zipped.stopTimes.stopTimes == feed.stopTimes.stopTimes)
+        #expect(zipped.stops.stops == feed.stops.stops)
         return feed
     }
 
@@ -72,7 +72,7 @@ struct IncompleteFeedTests {
     @Test("Stop times do not depend on the agency")
     func missingAgency() async throws {
         let feed = try await load { try FileManager.default.removeItem(at: $0.appendingPathComponent("agency.txt")) }
-        let first = try #require(feed.stopTimes?.stopTimes.first)
+        let first = try #require(feed.stopTimes.stopTimes.first)
         #expect(first.arrival == ServiceTime(hour: 8, minute: 0))
     }
 
@@ -112,7 +112,7 @@ struct IncompleteFeedTests {
         for url in [nested, zip] {
             let feed = try await Feed(contentsOfURL: url)
             #expect(feed.issues.isEmpty)
-            #expect(feed.stopTimes?.stopTimes.count == 6)
+            #expect(feed.stopTimes.count == 6)
         }
     }
 
@@ -133,8 +133,8 @@ struct IncompleteFeedTests {
 
         let feed = try await Feed(contentsOfURL: zip)
         #expect(feed.issues.map(\.description) == ["stops.txt: unreadableFile"])
-        #expect(feed.stops == nil)
-        #expect(feed.stopTimes?.stopTimes.count == 6)
+        #expect(feed.stops.isEmpty)
+        #expect(feed.stopTimes.count == 6)
         await #expect(throws: (any Error).self) { try await Feed(contentsOfURL: zip, mode: .strict) }
     }
 
@@ -144,7 +144,7 @@ struct IncompleteFeedTests {
         let feed = try await load {
             try #require(text.data(using: encoding)).write(to: $0.appendingPathComponent("stops.txt"))
         }
-        #expect(feed.stops?.stops.map(\.name) == ["Évry"])
+        #expect(feed.stops.stops.map(\.name) == ["Évry"])
         #expect(feed.issues.map(\.description) == ["stops.txt: invalidEncoding"])
     }
 
@@ -174,8 +174,8 @@ struct IncompleteFeedTests {
                 "S10,Juliet,north,4,",          // invalid value
             ].joined(separator: "\r\n"), to: "stops.txt", in: $0)
         }
-        #expect(feed.stops?.stops.map(\.stopID) == ["S1", "S3", "S4", "S9", "S10"])
-        #expect(feed.stops?.stops.map(\.latitude) == [48.1, 48.3, 48.4, 49, nil])
+        #expect(feed.stops.stops.map(\.stopID) == ["S1", "S3", "S4", "S9", "S10"])
+        #expect(feed.stops.stops.map(\.latitude) == [48.1, 48.3, 48.4, 49, nil])
         #expect(feed.issues.map(\.description) == [
             "stops.txt:3: skippedRow (4 times)",
             "stops.txt:4: unevenRow (2 times)",
@@ -189,7 +189,7 @@ struct IncompleteFeedTests {
         let feed = try await load {
             try write("stop_id,stop_name,stop_lat,stop_lon\nS1,\"A,1,1\nS2,B,2,2\nS3,C,3,3\nS4,\"D\",4,4", to: "stops.txt", in: $0)
         }
-        #expect(feed.stops?.stops.map(\.stopID) == ["S2", "S3", "S4"])
+        #expect(feed.stops.stops.map(\.stopID) == ["S2", "S3", "S4"])
     }
 
     @Test("Without the column that identifies its rows, a file is ignored")
@@ -198,8 +198,8 @@ struct IncompleteFeedTests {
             try write("stop_name,stop_lat,stop_lon\nAlpha,48,2", to: "stops.txt", in: $0)
             try write("trip_id,route_id\nT1,R1", to: "trips.txt", in: $0)
         }
-        #expect(feed.stops?.stops.isEmpty == true)
-        #expect(feed.trips?.trips.map(\.tripID) == ["T1"])
+        #expect(feed.stops.isEmpty)
+        #expect(feed.trips.trips.map(\.tripID) == ["T1"])
         #expect(feed.issues.map(\.description) == ["stops.txt: missingColumn stop_id", "trips.txt: missingColumn service_id"])
     }
 
@@ -210,11 +210,11 @@ struct IncompleteFeedTests {
             try write("service_id,date,exception_type\nA,20260101,1\nA,soon,1\nA,20260102,2\nA,20260103,3", to: "calendar_dates.txt", in: $0)
             try write("agency_name,agency_url,agency_timezone\nA,https://a.fr,Paris\nB,https://b.fr,Europe/Paris", to: "agency.txt", in: $0)
         }
-        #expect(feed.routes?.routes.map(\.type) == [.bus, .bus])
-        #expect(feed.routes?.routes.map { $0.color == nil } == [true, false])
-        #expect(feed.calendarDates?.dates.map(\.date) == ["20260101", "20260102"].map { ServiceDate($0) })
+        #expect(feed.routes.routes.map(\.type) == [.bus, .bus])
+        #expect(feed.routes.routes.map { $0.color == nil } == [true, false])
+        #expect(feed.calendarDates.dates.map(\.date) == ["20260101", "20260102"].map { ServiceDate($0) })
         // The time zone comes from the other agency.
-        #expect(feed.agencies?.map(\.timeZone.identifier) == ["Europe/Paris", "Europe/Paris"])
+        #expect(feed.agencies.map(\.timeZone.identifier) == ["Europe/Paris", "Europe/Paris"])
         #expect(feed.issues.map(\.description) == [
             "agency.txt:2: invalidValue agency_timezone \"Paris\"",
             "routes.txt:2: invalidValue route_type \"9999\" (2 times)",
@@ -230,13 +230,13 @@ struct IncompleteFeedTests {
         let withoutColumn = try await load {
             try write("\(header)\nT1,08:00:00,,S1\nT1,08:10:00,,S2\nT2,09:00:00,,S1", to: "stop_times.txt", in: $0)
         }
-        #expect(withoutColumn.stopTimes?.stopTimes.map(\.stopSequenceNumber) == [0, 1, 0])
+        #expect(withoutColumn.stopTimes.stopTimes.map(\.stopSequenceNumber) == [0, 1, 0])
 
         let withGaps = try await load {
             try write("\(header),stop_sequence\nT1,08:00:00,,S1,5\nT1,later,,S2,x\nT2,09:00:00,,S1,", to: "stop_times.txt", in: $0)
         }
-        #expect(withGaps.stopTimes?.stopTimes.map(\.stopSequenceNumber) == [5, 6, 0])
-        #expect(withGaps.stopTimes?.stopTimes[1].arrival == nil)
+        #expect(withGaps.stopTimes.stopTimes.map(\.stopSequenceNumber) == [5, 6, 0])
+        #expect(withGaps.stopTimes.stopTimes[1].arrival == nil)
         #expect(FeedIndex(withGaps).stopTimes(forTrip: "T1").map(\.stopID) == ["S1", "S2"])
         #expect(withGaps.issues.map(\.description) == [
             "stop_times.txt:3: invalidValue arrival_time \"later\"",

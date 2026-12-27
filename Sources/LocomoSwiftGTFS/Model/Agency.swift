@@ -50,9 +50,9 @@ public enum AgencyField: String, Hashable, Sendable {
 /// A representation of an Agency record.
 public struct Agency: Hashable, Identifiable, Sendable {
     
-  /// A globally unique identifier. Because GTFS does not guarantee
-  /// that IDs will be unique
-  public let id: UUID
+  /// The ``agencyID`` or, in a feed that has only one agency and does not
+  /// identify it, its ``name``.
+  public var id: LSID { agencyID ?? name }
   /// The agency brand ID. This ID is usually synonymous with the
   /// agency itself. But in the event that multiple services are contained
   /// within the same dataset, this ID can be used to uniquely identify
@@ -72,7 +72,6 @@ public struct Agency: Hashable, Identifiable, Sendable {
   public var fareURL: URL?
   /// Agency email address.
   public var email: String?
-    public var nonstandard: String? = nil
 
   /// A `Set` that enumerates the fields that must appear within an ``Agency``
     /// record.
@@ -98,7 +97,6 @@ public struct Agency: Hashable, Identifiable, Sendable {
         fareURL: URL? = nil,
         email: String? = nil
     ) {
-    self.id = UUID()
     self.agencyID = agencyID
     self.name = name
     self.url = url
@@ -130,14 +128,14 @@ public struct Agency: Hashable, Identifiable, Sendable {
             if let value = URL(string: text) {
                 url = value
             } else {
-                try log.reject(.invalidValue, column: column.rawValue, value: text, error: LSAssignError.invalidValue)
+                try log.reject(.invalidValue, column: column.rawValue, value: text)
             }
         case .timeZone:
             let text = values.trimmed(field)
             if let value = TimeZone(identifier: text) {
                 timeZone = value
             } else {
-                try log.reject(.invalidValue, column: column.rawValue, value: text, error: LSAssignError.invalidValue)
+                try log.reject(.invalidValue, column: column.rawValue, value: text)
             }
         case .locale: locale = values.isBlank(field) ? nil : Locale(identifier: values.trimmed(field))
         case .phone: phone = values.optionalString(field)
@@ -146,22 +144,6 @@ public struct Agency: Hashable, Identifiable, Sendable {
         case .nonstandard: break
         }
     }
-}
-
-extension Agency: Equatable {
-  
-    public static func == (leftHand: Agency, rightHand: Agency) -> Bool {
-    return
-            leftHand.agencyID == rightHand.agencyID &&
-            leftHand.name == rightHand.name &&
-            leftHand.url == rightHand.url &&
-            leftHand.timeZone == rightHand.timeZone &&
-            leftHand.locale == rightHand.locale &&
-            leftHand.phone == rightHand.phone &&
-            leftHand.fareURL == rightHand.fareURL &&
-            leftHand.email == rightHand.email
-  }
-    
 }
 
 extension Agency: CustomStringConvertible {
@@ -296,7 +278,7 @@ extension Agencies: ExpressibleByArrayLiteral {
 }
 
 extension Agencies {
-    init(_ agencies: [Agency]) {
+    public init(_ agencies: [Agency]) {
         self.agencies = agencies
     }
 }

@@ -94,14 +94,14 @@ public struct ServiceCalendar: Hashable, Identifiable, Sendable {
             case "1": return true
             case "0": return false
             case let other:
-                try log.reject(.invalidValue, column: column.rawValue, value: other, error: LSError.invalidFieldType)
+                try log.reject(.invalidValue, column: column.rawValue, value: other)
                 return false
             }
         }
         func date() throws -> ServiceDate {
             if let date = values.day(field) { return date }
             if !log.skipsRow {
-                try log.reject(.skippedRow, column: column.rawValue, value: values.string(field), error: LSError.invalidFieldType)
+                try log.reject(.skippedRow, column: column.rawValue, value: values.string(field))
             }
             return .placeholder
         }
@@ -124,10 +124,18 @@ public struct ServiceCalendar: Hashable, Identifiable, Sendable {
 // MARK: - ServiceCalendars
 
 /// The weekly service patterns parsed from a GTFS `calendar.txt` file.
-public struct ServiceCalendars: Identifiable, Sendable {
+public struct ServiceCalendars: Identifiable, RandomAccessCollection, Sendable {
     public let id = UUID()
     public var headerFields: [ServiceCalendarField] = []
     public var calendars: [ServiceCalendar] = []
+
+    public var startIndex: Int { calendars.startIndex }
+    public var endIndex: Int { calendars.endIndex }
+
+    public subscript(index: Int) -> ServiceCalendar {
+        get { calendars[index] }
+        set { calendars[index] = newValue }
+    }
 
     public init(_ calendars: [ServiceCalendar]) {
         self.calendars = calendars
@@ -150,8 +158,8 @@ public struct ServiceCalendars: Identifiable, Sendable {
             makeRow: { ServiceCalendar(serviceID: "", startDate: .placeholder, endDate: .placeholder) },
             assign: { try $0.assign($2, to: $1, $3, &$4) }
         )
-        if !log.isLenient, !calendars.isEmpty, !(keys + days).allSatisfy(headerFields.contains) {
-            throw LSError.missingRequiredFields
+        if !log.isLenient, !calendars.isEmpty, let missing = days.first(where: { !headerFields.contains($0) }) {
+            try log.reject(.missingColumn, column: missing.rawValue)
         }
     }
 
@@ -161,7 +169,7 @@ public struct ServiceCalendars: Identifiable, Sendable {
     }
 }
 
-extension ServiceCalendars: Sequence {
+extension ServiceCalendars {
     public func makeIterator() -> IndexingIterator<[ServiceCalendar]> {
         calendars.makeIterator()
     }

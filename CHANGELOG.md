@@ -9,10 +9,18 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 
 - `ServiceTime`, a time in a service day, which may go beyond 24 hours. `date(on:in:)` gives the actual moment, clock changes included.
 - `ServiceDate`, a day without a time or a time zone.
+- In strict mode, the error is a `FeedIssue` that gives the file, line, column, and value at fault.
+- `Trip` can be created with all its fields.
 - `Feed.activeServices(on:)` lists the services that run on a day, from `calendar.txt` and `calendar_dates.txt`.
 
 ### Changed
 
+- **Breaking:** the collections of a `Feed` are no longer optional, and can be used like arrays: write `feed.stops.count` instead of `feed.stops?.stops.count ?? 0`. A missing file gives an empty collection.
+- **Breaking:** the `id` of an `Agency`, `Route`, `Stop`, or `Trip` is its GTFS identifier instead of a random `UUID`. Two equal values used to have different hashes, so sets and dictionaries could not find them. Equality now covers every field.
+- **Breaking:** `Trip.direction` is a `Direction` and `Trip.bikesAllowed` a `BikesAllowed`, instead of strings. `Trip.isAccessible` becomes `Trip.accessibility`, an `Accessibility`.
+- **Breaking:** `Direction.outbound` is 0 and `.inbound` is 1, like the examples of the GTFS reference. They were swapped.
+- **Breaking:** `Accessibility.none` becomes `.notAccessible`. On an optional value, `.none` also meant that there was no value.
+- **Breaking:** `Route.pickupPolicy` and `.dropOffPolicy` are a `ContinuousBoarding`, which replaces `PickupDropOffPolicy`.
 - **Breaking:** `StopTime.arrival` and `.departure` are a `ServiceTime` instead of a `Date` on 2000-01-01. `StopTime.timeZone` is gone, and `StopTimes(from:)` no longer takes a time zone.
 - **Breaking:** `CalendarDate.date`, `ServiceCalendar.startDate`, and `.endDate` are a `ServiceDate`. They used to be midnight in the time zone of the device, so a server and a phone could disagree on the day.
 - **Breaking:** `StopTime.pickupType`, `dropOffType`, `continuousPickup`, `continuousDropOff`, `timePointType`, and `CalendarDate.exceptionType` are enumerations instead of integers.
@@ -21,7 +29,9 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 
 ### Removed
 
-- **Breaking:** the `nonstandard` property of `StopTime`, `ShapePoint`, and `CalendarDate`, which was never filled.
+- **Breaking:** `Feed(agencices:)`, replaced by `Feed(agencies:)` in 1.5.
+- **Breaking:** `LSAssignError`, replaced by `FeedIssue`.
+- **Breaking:** the `nonstandard` property of every row, which was never filled.
 - **Breaking:** `StopTime.realtimeArrivalDelay`, `realtimeDepartureDelay`, `predictedArrival`, and `predictedDeparture`, which always answered that there was no delay.
 
 ### Performance

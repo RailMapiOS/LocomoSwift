@@ -75,7 +75,11 @@ A row is left out only if it cannot be trusted: broken quotes, shifted fields, o
 To reject a feed at its first problem, use the strict mode:
 
 ```swift
-let feed = try await Feed(contentsOfURL: url, mode: .strict)
+do {
+    let feed = try await Feed(contentsOfURL: url, mode: .strict)
+} catch let issue as FeedIssue {
+    print(issue) // stops.txt:12: invalidValue stop_lat "north"
+}
 ```
 
 Initializers that read a single file, such as `Stops(from:)`, are always strict.
@@ -85,42 +89,26 @@ Initializers that read a single file, such as `Stops(from:)`, are always strict.
 Once loaded, the ``Feed`` struct provides access to all parsed GTFS data:
 
 ```swift
-// Agencies
-if let agencies = feed.agencies {
-    for agency in agencies {
-        print("\(agency.name) — \(agency.url)")
-    }
+for agency in feed.agencies {
+    print("\(agency.name) — \(agency.url)")
 }
 
-// Routes
-if let routes = feed.routes {
-    for route in routes {
-        let short = route.shortName ?? "?"
-        let long = route.name ?? "Unnamed"
-        print("Route \(short): \(long) (\(route.type))")
-    }
+for route in feed.routes {
+    print("Route \(route.shortName ?? "?"): \(route.name ?? "Unnamed") (\(route.type))")
 }
 
-// Stops
-if let stops = feed.stops {
-    print("Total stops: \(stops.stops.count)")
+print("Total stops: \(feed.stops.count)")
+
+for trip in feed.trips.prefix(5) {
+    print("Trip \(trip.tripID) — \(trip.headSign ?? "unknown")")
 }
 
-// Trips and stop times
-if let trips = feed.trips {
-    for trip in trips.trips.prefix(5) {
-        print("Trip \(trip.tripID) — \(trip.headSign ?? "unknown")")
-    }
-}
-
-// Shapes (optional in GTFS)
-if let shapes = feed.shapes {
-    for shapeID in shapes.shapeIDs {
-        let points = shapes.pointsForShape(shapeID)
-        print("Shape \(shapeID): \(points.count) points")
-    }
+for shapeID in feed.shapes.shapeIDs {
+    print("Shape \(shapeID): \(feed.shapes.pointsForShape(shapeID).count) points")
 }
 ```
+
+Each collection can be used like an array. It is empty when the feed does not have the file: many feeds have no shapes, for example.
 
 ## Join Trips, Stops, and Shapes
 
@@ -213,7 +201,7 @@ import LocomoSwiftGTFS
 func boot(_ app: Application) async throws {
     app.get("feeds", "sncf", "stops") { req async throws -> [StopDTO] in
         let feed = try await Feed(from: .sncfTER)
-        return feed.stops?.stops.map(StopDTO.init) ?? []
+        return feed.stops.map(StopDTO.init)
     }
 }
 ```
