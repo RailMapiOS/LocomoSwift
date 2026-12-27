@@ -1,10 +1,10 @@
 # LocomoSwift
 
-> Swift package that parses GTFS Static (GTFS Schedule) feeds and decodes GTFS Realtime trip updates, vehicle positions, and service alerts. Runs on iOS 15+, macOS 12+, tvOS 15+, watchOS 8+, visionOS, and Linux. Requires Swift 6.2. MIT license.
+> Swift package that parses GTFS Static (GTFS Schedule) feeds and decodes GTFS Realtime trip updates, vehicle positions, and service alerts. Runs on iOS 15+, macOS 12+, tvOS 15+, watchOS 8+, visionOS, Linux, and Android. Requires Swift 6.2 (6.4 for Android). MIT license.
 
-Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0")`
+Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.1.0")`
 
-Products: `LocomoSwift` (everything), `LocomoSwiftGTFS` (static only), `LocomoSwiftRT` (realtime, depends on `LocomoSwiftGTFS`).
+Products: `LocomoSwift` (everything), `LocomoSwiftGTFS` (static only), `LocomoSwiftRT` (realtime, depends on `LocomoSwiftGTFS`), `LocomoSwiftMapKit` (MapKit types; not included in `LocomoSwift`, empty on Linux and Android).
 
 ```swift
 import LocomoSwift
@@ -23,6 +23,7 @@ Things to know:
 - Loading is tolerant: missing files and damaged rows are skipped and listed in `feed.issues` (`kind`, `file`, `column`, `line`, `value`, `count`). Pass `mode: .strict` to throw the first problem instead, as a `FeedIssue`.
 - To join data, create `FeedIndex(feed)` once and use `trip(_:)`, `stop(_:)`, `route(_:)`, `stopTimes(forTrip:)`, `stopTimes(atStop:)`, `points(forShape:)`. Do not filter `feed.stopTimes` in a loop.
 - To combine static and realtime data, use `let live = FeedIndex(feed).applying(updates)`, then `live.departures(atStop:on:)` or `live.stopTimes(forTrip:on:)`. Each `LiveStopTime` has `departure`, `scheduledDeparture`, `estimatedDeparture`, `departureDelay` (the same for arrivals), and `status` (`scheduled`, `added`, `skipped`, `canceled`). Do not join on the trip ID yourself.
+- To draw on a map, import `LocomoSwiftMapKit`: `stop.coordinate`, and on a `FeedIndex` `coordinates(forShape:)`, `polyline(forShape:)` (`MKPolyline?`), `mapPolyline(forShape:)` (SwiftUI, iOS 17+), `region(forShape:)`. They return `nil` or an empty array when the feed has no such shape.
 - Not supported: fares, frequencies, transfers, feed_info, trip planning.
 
 ## Documentation
@@ -32,7 +33,8 @@ Things to know:
 - [Data sources](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md): presets, custom providers, API keys
 - [Realtime](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftRT/LocomoSwiftRT.docc/FetchingRealtimeData.md): trip updates, vehicle positions, alerts, caching, custom decoders
 - [Migrating to 2.0](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md): what changes for code written for 1.x
-- [Shapes](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md): polylines and MapKit
+- [Shapes](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md): read shapes.txt
+- [MapKit](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftMapKit/LocomoSwiftMapKit.docc/LocomoSwiftMapKit.md): draw stops and shapes
 
 ## Optional
 

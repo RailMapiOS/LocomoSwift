@@ -13,6 +13,8 @@ LocomoSwift exposes two types:
 
 > Note: `shapes.txt` is **optional** in the GTFS spec. Feeds without it still load; ``Feed/shapes`` is simply empty.
 
+> Note: Some feeds have a point far away from the rest of its shape. It is left out, and listed in ``Feed/issues``.
+
 ## Loading Shapes
 
 Shapes are loaded automatically when present in a feed:
@@ -85,29 +87,25 @@ let total = zip(coordinates, coordinates.dropFirst()).reduce(0.0) { acc, pair in
 }
 ```
 
-## Example: MapKit (iOS / macOS)
+## Example: MapKit
 
-On Apple platforms you can hand the same data to MapKit by converting each point to a `CLLocationCoordinate2D` and building an `MKPolyline`:
+On Apple platforms, the `LocomoSwiftMapKit` module of this package converts shapes to MapKit types:
 
 ```swift
+import LocomoSwiftGTFS
+import LocomoSwiftMapKit
 import MapKit
 
-extension Shapes {
-    /// Returns an `MKPolyline` for the given shape, suitable for `MKMapView.addOverlay(_:)`.
-    func polyline(for shapeID: String) -> MKPolyline {
-        let coordinates = pointsForShape(shapeID).map { point in
-            CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude)
-        }
-        return MKPolyline(coordinates: coordinates, count: coordinates.count)
-    }
-}
+let index = FeedIndex(feed) // create it once, and keep it
 
-// Usage
-let polyline = feed.shapes.polyline(for: "S1")
-mapView.addOverlay(polyline!)
+if let polyline = index.polyline(forShape: "S1") {
+    mapView.addOverlay(polyline)
+}
 ```
 
-> Tip: this convenience extension lives in your app, not in LocomoSwiftGTFS — keeping the package free of MapKit so it remains usable on Linux and tvOS contexts where MapKit isn't available.
+For a SwiftUI `Map`, use `mapPolyline(forShape:)`. For another map SDK that takes `CLLocationCoordinate2D` values, use `coordinates(forShape:)`.
+
+> Note: `LocomoSwiftGTFS` itself does not import MapKit, so it also runs on Linux and Android, where MapKit is not available.
 
 ## Distance Traveled
 

@@ -35,7 +35,8 @@ public struct FeedIssue: Hashable, Sendable {
         /// A required column is missing. Without the column that identifies its
         /// rows, the whole file was ignored.
         case missingColumn
-        /// A row is malformed or has no identifier. It was ignored.
+        /// A row is malformed or has no identifier, or a point is far away from
+        /// the rest of its shape. It was ignored.
         case skippedRow
         /// A row has too few or too many fields, but its main fields are there.
         /// It was kept.
@@ -133,7 +134,7 @@ struct FeedIssueLog {
 
     /// Finding a line number means counting line breaks, so `line` is only
     /// called when the row is the first to have a problem.
-    mutating func endRow(line: () -> Int) {
+    mutating func endRow(line: () -> Int?) {
         guard let unlocated else { return }
         let number = line()
         for index in unlocated { issues[index].line = number }

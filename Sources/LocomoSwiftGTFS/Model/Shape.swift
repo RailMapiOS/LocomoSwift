@@ -161,6 +161,7 @@ public struct Shapes: Identifiable, RandomAccessCollection, Sendable {
             },
             finish: { $0.sequence = sequences.next(for: $0.shapeID) }
         )
+        try removeStrayPoints(from: content, log: &log)
     }
 
     /// Initialize shapes dataset from file.

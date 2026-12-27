@@ -83,12 +83,12 @@ struct CSVByteReader {
     }
 
     /// Moves to the end of the line that contains `start`.
-    private mutating func skipLine(from start: Int) {
+    mutating func skipLine(from start: Int) {
         position = start
         while position < bytes.count, !isLineBreak(bytes[position]) { position += 1 }
     }
 
-    private func lineNumber(at offset: Int) -> Int {
+    func lineNumber(at offset: Int) -> Int {
         var line = 1
         for index in 0..<offset where isLineBreak(bytes[index]) {
             let endsWithLineFeed = bytes[index] == Self.carriageReturn
