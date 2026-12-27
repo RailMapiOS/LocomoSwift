@@ -3,17 +3,7 @@
 This project follows [Semantic Versioning](https://semver.org).
 Earlier versions are described on the [releases page](https://github.com/RailMapiOS/LocomoSwift/releases).
 
-## 1.5.1 (unreleased)
-
-### Added
-
-- 23 presets that need no key. France: Trenitalia, Île-de-France Mobilités, Rennes, Nantes, Toulouse, Lille, Nice, Brest, and Strasbourg. Europe: Eurostar, FlixBus, Renfe, Renfe Cercanías, CP, Carris Metropolitana, Rome, Prague, Berlin-Brandenburg, the Netherlands, Norway, and Helsinki. Elsewhere: Boston and South East Queensland.
-
-### Fixed
-
-- The SBB preset points to the provider's current addresses. The previous ones no longer exist. Its key is now sent as `.header(name: "Authorization", value: "Bearer YOUR_KEY")`, and only the realtime feeds need it.
-
-## 1.5.0 (unreleased)
+## 1.5.0 — 2026-12-27
 
 ### Added
 
@@ -22,6 +12,7 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 - Files that are not in UTF-8 are converted. In a ZIP file, they used to be ignored silently.
 - Feed addresses no longer need to end in `.zip`, and file names may be capitalized.
 - `Feed(agencies:)`, which replaces the misspelled `Feed(agencices:)`.
+- 23 presets that need no key. France: Trenitalia, Île-de-France Mobilités, Rennes, Nantes, Toulouse, Lille, Nice, Brest, and Strasbourg. Europe: Eurostar, FlixBus, Renfe, Renfe Cercanías, CP, Carris Metropolitana, Rome, Prague, Berlin-Brandenburg, the Netherlands, Norway, and Helsinki. Elsewhere: Boston and South East Queensland.
 
 ### Changed
 
@@ -35,6 +26,7 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 - `Feed(from:)` sends the key of a source that uses `.header` authentication. Only realtime requests used to carry it. The key is not passed on when the provider redirects to another server.
 - A file altered inside a ZIP archive is detected by its checksum. It used to be read as if it were valid.
 - A folder and a ZIP file with the same contents now load the same way.
+- The SBB preset points to the provider's current addresses. The previous ones no longer exist. Its key is now sent as `.header(name: "Authorization", value: "Bearer YOUR_KEY")`, and only the realtime feeds need it.
 
 ### Performance
 
