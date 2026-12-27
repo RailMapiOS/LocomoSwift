@@ -18,6 +18,8 @@ let package = Package(
         .library(name: "LocomoSwiftGTFS", targets: ["LocomoSwiftGTFS"]),
         /// GTFS Realtime only (RealtimeManager, protobuf, mappers)
         .library(name: "LocomoSwiftRT", targets: ["LocomoSwiftRT"]),
+        /// MapKit types for GTFS Static data (empty on Linux, and not part of LocomoSwift)
+        .library(name: "LocomoSwiftMapKit", targets: ["LocomoSwiftMapKit"]),
     ],
     dependencies: [
         .package(url: "https://github.com/weichsel/ZIPFoundation.git", .upToNextMinor(from: "0.9.19")),
@@ -47,11 +49,17 @@ let package = Package(
             dependencies: ["LocomoSwiftGTFS", "LocomoSwiftRT"]
         ),
 
+        // MARK: - MapKit
+        .target(
+            name: "LocomoSwiftMapKit",
+            dependencies: ["LocomoSwiftGTFS"]
+        ),
+
         // MARK: - Tests
         .testTarget(
             name: "LocomoSwiftTests",
             dependencies: [
-                "LocomoSwift", "LocomoSwiftGTFS", "LocomoSwiftRT",
+                "LocomoSwift", "LocomoSwiftGTFS", "LocomoSwiftRT", "LocomoSwiftMapKit",
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ],
             resources: [

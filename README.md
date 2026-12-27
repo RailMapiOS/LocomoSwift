@@ -40,6 +40,7 @@ print("\(feed.stops.count) stops, \(updates.count) live trips")
 - **Filesystem-free parsing** — Every static collection accepts a CSV string directly, no disk I/O required
 - **Concurrent ZIP parsing** — GTFS files inside an archive are decoded in parallel via `async let`
 - **Modular imports** — Import only what you need: static, realtime, or both
+- **MapKit** — `LocomoSwiftMapKit` turns stops and shapes into coordinates, polylines, and regions for `MKMapView` and the SwiftUI `Map`
 
 ## Installation
 
@@ -64,6 +65,9 @@ Then add the desired product to your target:
 
 // GTFS Realtime only (includes LocomoSwiftGTFS as a dependency)
 .product(name: "LocomoSwiftRT", package: "LocomoSwift")
+
+// MapKit types for stops and shapes (Apple platforms, not included in LocomoSwift)
+.product(name: "LocomoSwiftMapKit", package: "LocomoSwift")
 ```
 
 ## Quick Start
@@ -243,9 +247,10 @@ Authentication is applied automatically to all requests (static downloads and re
 
 | Module | Import | Description |
 |--------|--------|-------------|
-| **LocomoSwift** | `import LocomoSwift` | Umbrella — re-exports both modules below |
+| **LocomoSwift** | `import LocomoSwift` | Umbrella — re-exports `LocomoSwiftGTFS` and `LocomoSwiftRT` |
 | **LocomoSwiftGTFS** | `import LocomoSwiftGTFS` | GTFS Static parsing: `Feed`, `DataSource`, `APIAuthentication`, models |
 | **LocomoSwiftRT** | `import LocomoSwiftRT` | GTFS Realtime: `RealtimeManager`, mappers, models |
+| **LocomoSwiftMapKit** | `import LocomoSwiftMapKit` | MapKit types for stops and shapes. Empty on Linux |
 
 ## GTFS Data Support
 
@@ -391,15 +396,19 @@ Yes: `FeedIndex(feed).applying(updates)` gives the live departures from a stop a
 **How do I find the stops of a trip, or the trips at a stop?**
 Create a `FeedIndex(feed)` once, then call `stopTimes(forTrip:)` or `stopTimes(atStop:)`. Filtering `feed.stopTimes` works too, but reads the whole collection each time.
 
+**How do I draw a trip on a map?**
+Import `LocomoSwiftMapKit`, then use `index.mapPolyline(forShape:)` in a SwiftUI `Map`, or `index.polyline(forShape:)` with `MKMapView`. The shape is `trip.shapeID`; many railways do not publish shapes, so [draw lines between the stops](Sources/LocomoSwiftMapKit/LocomoSwiftMapKit.docc/LocomoSwiftMapKit.md#feeds-without-shapes) in that case.
+
 **Which days does a trip run?**
 Those when its `serviceID` is in `feed.activeServices(on: day)`, which combines `calendar.txt` and `calendar_dates.txt`.
 
 ## Documentation
 
-LocomoSwift ships with a full **DocC** catalogue for both modules:
+LocomoSwift ships with a full **DocC** catalogue for each module:
 
 - [`LocomoSwiftGTFS`](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc) — [Getting Started](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md), [Configuring Data Sources](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md), [Working with Shapes](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md), [Migrating to 2.0](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md)
 - [`LocomoSwiftRT`](Sources/LocomoSwiftRT/LocomoSwiftRT.docc) — [Fetching Realtime Data](Sources/LocomoSwiftRT/LocomoSwiftRT.docc/FetchingRealtimeData.md)
+- [`LocomoSwiftMapKit`](Sources/LocomoSwiftMapKit/LocomoSwiftMapKit.docc/LocomoSwiftMapKit.md)
 
 API documentation is built for each release by the [Swift Package Index](https://swiftpackageindex.com/RailMapiOS/LocomoSwift). Changes are listed in the [changelog](CHANGELOG.md), and [llms.txt](llms.txt) summarises the package for AI assistants.
 
