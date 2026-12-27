@@ -7,7 +7,7 @@
 [![Tests](https://github.com/RailMapiOS/LocomoSwift/actions/workflows/swift-tests.yaml/badge.svg)](https://github.com/RailMapiOS/LocomoSwift/actions/workflows/swift-tests.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey)](LICENSE)
 
-LocomoSwift is a Swift package that reads public transit data: it parses **GTFS Static** (GTFS Schedule) feeds and decodes **GTFS Realtime** trip updates, vehicle positions, and service alerts. It runs on iOS, macOS, tvOS, watchOS, visionOS, and Linux.
+LocomoSwift is a Swift package that reads public transit data: it parses **GTFS Static** (GTFS Schedule) feeds and decodes **GTFS Realtime** trip updates, vehicle positions, and service alerts. It runs on iOS, macOS, tvOS, watchOS, visionOS, Linux, and Android.
 
 It works with any GTFS provider and includes 29 presets, from SNCF, Paris, and Eurostar to Berlin, Rome, and Boston.
 
@@ -29,7 +29,7 @@ print("\(feed.stops.count) stops, \(updates.count) live trips")
 - **Fast** — A feed with 745,000 stop times (TaM Montpellier) loads in less than 0.3 seconds on an Apple M2, on macOS and on Linux (release build, download excluded)
 - **Tolerant** — Missing files and damaged rows do not make a feed fail: everything readable is loaded, and `feed.issues` lists the rest
 - **Fast joins** — `FeedIndex` finds the stop times of a trip or a stop, and the points of a shape, without scanning the feed
-- **Cross-platform** — Compiles on iOS / macOS / tvOS / watchOS / visionOS **and Linux** (server-side Swift, Vapor, Docker on x86_64 and ARM64)
+- **Cross-platform** — Compiles on iOS / macOS / tvOS / watchOS / visionOS **and Linux** (server-side Swift, Vapor, Docker on x86_64 and ARM64), and for **Android** with the Swift SDK for Android
 - **DataSource presets** — 29 pre-configured sources in Europe, the United States, and Australia; only the Swiss realtime feeds need a key
 - **Custom DataSources** — Inject your own endpoints for any transit provider
 - **API key support** — Built-in authentication via query parameters or HTTP headers
@@ -218,6 +218,26 @@ func boot(_ app: Application) async throws {
 }
 ```
 
+### Android
+
+Since 2.1.0, LocomoSwift compiles for Android with Swift 6.4 or later and the [Swift SDK for Android](https://swift.org/documentation/articles/swift-sdk-for-android-getting-started.html):
+
+```bash
+swift build --swift-sdk aarch64-unknown-linux-android28 --static-swift-stdlib
+```
+
+To use it from a Kotlin app, build a dynamic library that exposes your own functions through JNI. Foundation needs OpenSSL, which comes with the Swift SDK but has to be linked:
+
+```swift
+.target(
+    name: "MyBridge",
+    dependencies: [.product(name: "LocomoSwiftGTFS", package: "LocomoSwift")],
+    linkerSettings: [.linkedLibrary("ssl"), .linkedLibrary("crypto")]
+)
+```
+
+Such a library takes about 55 MB (22 MB compressed), most of it for Foundation and its language data.
+
 ### API Key Authentication
 
 Some providers (like SBB, for realtime) require an API key. LocomoSwift supports two authentication methods:
@@ -250,7 +270,7 @@ Authentication is applied automatically to all requests (static downloads and re
 | **LocomoSwift** | `import LocomoSwift` | Umbrella — re-exports `LocomoSwiftGTFS` and `LocomoSwiftRT` |
 | **LocomoSwiftGTFS** | `import LocomoSwiftGTFS` | GTFS Static parsing: `Feed`, `DataSource`, `APIAuthentication`, models |
 | **LocomoSwiftRT** | `import LocomoSwiftRT` | GTFS Realtime: `RealtimeManager`, mappers, models |
-| **LocomoSwiftMapKit** | `import LocomoSwiftMapKit` | MapKit types for stops and shapes. Empty on Linux |
+| **LocomoSwiftMapKit** | `import LocomoSwiftMapKit` | MapKit types for stops and shapes. Empty on Linux and Android |
 
 ## GTFS Data Support
 
@@ -386,6 +406,9 @@ Use the `.sncfTER` preset. It needs no API key.
 
 **Does it work on a server?**
 Yes. CI runs the tests on Linux x86_64 and ARM64, so it can be used from Vapor or any server-side Swift app.
+
+**Does it work on Android?**
+Yes, with Swift 6.4 or later: see [Android](#android). CI checks that it compiles, but does not run the tests there.
 
 **How do I get the date of a stop time?**
 GTFS times belong to a service day: 1:30 AM on last night's train is `25:30:00`. `StopTime.arrival` and `.departure` are therefore a `ServiceTime`, not a `Date`. Call `stopTime.departure?.date(on: day, in: agency.timeZone)`, which takes clock changes into account.

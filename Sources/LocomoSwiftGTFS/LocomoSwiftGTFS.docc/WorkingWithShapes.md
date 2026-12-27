@@ -105,7 +105,7 @@ if let polyline = index.polyline(forShape: "S1") {
 
 For a SwiftUI `Map`, use `mapPolyline(forShape:)`. For another map SDK that takes `CLLocationCoordinate2D` values, use `coordinates(forShape:)`.
 
-> Note: `LocomoSwiftGTFS` itself does not import MapKit, so it also runs on Linux, where MapKit is not available.
+> Note: `LocomoSwiftGTFS` itself does not import MapKit, so it also runs on Linux and Android, where MapKit is not available.
 
 ## Distance Traveled
 

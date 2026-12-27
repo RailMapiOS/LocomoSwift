@@ -8,11 +8,16 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 ### Added
 
 - `LocomoSwiftMapKit`, a module that gives the coordinates of stops and shapes, and the polyline and region of a shape, as MapKit types. The `LocomoSwift` module does not include it.
+- LocomoSwift compiles for Android with Swift 6.4 or later. The README tells how to use it from a Kotlin app.
 
 ### Fixed
 
 - A point of `shapes.txt` more than 10 km away from a line that is otherwise continuous is left out, and listed in `Feed.issues`. The Eurostar shape from Paris to Dortmund has one. In strict mode, loading fails on it.
 - The MapKit example of *Working with Shapes* did not compile.
+
+### Changed
+
+- ZIPFoundation 0.9.21 or later is required. It fixes crashes and endless loops on damaged archives.
 
 ## 2.0.0 — 2026-12-27
 
