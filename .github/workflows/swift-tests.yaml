@@ -98,6 +98,18 @@ jobs:
         working-directory: Examples/MapLibre-Android
         run: ./gradlew assembleDebug --console=plain
 
+  test-vapor-example:
+    name: Test (Vapor example)
+    runs-on: ubuntu-latest
+    container: swift:6.2-jammy
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        working-directory: Examples/VaporServer
+        run: swift test
+
   test-linux-arm64:
     name: Test (Linux ARM64)
     # Native ARM runner — free for public repos, no QEMU emulation.

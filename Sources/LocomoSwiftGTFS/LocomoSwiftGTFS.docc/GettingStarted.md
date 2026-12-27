@@ -199,12 +199,14 @@ import Vapor
 import LocomoSwiftGTFS
 
 func boot(_ app: Application) async throws {
-    app.get("feeds", "sncf", "stops") { req async throws -> [StopDTO] in
-        let feed = try await Feed(from: .sncfTER)
-        return feed.stops.map(StopDTO.init)
+    let feed = try await Feed(from: .sncfTER) // once, not for each request
+    app.get("feeds", "sncf", "stops") { req in
+        feed.stops.map(StopDTO.init)
     }
 }
 ```
+
+A real server also reads the schedule again from time to time: see the [Vapor example](https://github.com/RailMapiOS/LocomoSwift/tree/main/Examples/VaporServer).
 
 Tested on Linux x86_64 and ARM64 (Raspberry Pi 4/5, AWS Graviton) via the `swift:6.2-jammy` Docker image.
 
