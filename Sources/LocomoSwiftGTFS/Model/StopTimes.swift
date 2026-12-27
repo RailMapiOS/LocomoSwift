@@ -77,7 +77,12 @@ public enum StopTimeField: String, Hashable, KeyPathVending, Sendable {
 public struct StopTime: Hashable, Identifiable, Sendable {
     public var id = UUID()
     public var tripID: LSID = ""
+    /// Arrival time, expressed on the reference day 2000-01-01 in ``timeZone``.
+    ///
+    /// GTFS times past midnight fall on the following day: `25:30:00` is
+    /// 2000-01-02 at 01:30, so stop times of a trip always sort correctly.
     public var arrival: Date?
+    /// Departure time, expressed like ``arrival``.
     public var departure: Date?
     public var stopID: LSID = ""
     public var stopSequenceNumber: UInt = 0
@@ -125,13 +130,17 @@ public struct StopTime: Hashable, Identifiable, Sendable {
     init(
         from record: String,
         using headers: [StopTimeField],
-        timeZone: TimeZone
+        timeZone: TimeZone,
+        referenceMidnight: Date
     ) throws {
         self.timeZone = timeZone
-        
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        
+
+        func date(from field: String) -> Date? {
+            GTFSDateParsing.secondsSinceMidnight(field).map {
+                referenceMidnight.addingTimeInterval(TimeInterval($0))
+            }
+        }
+
         do {
             let fields = try record.readRecord()
             if fields.count != headers.count {
@@ -143,9 +152,9 @@ public struct StopTime: Hashable, Identifiable, Sendable {
                 case .tripID, .stopID:
                     try field.assignStringTo(&self, for: header)
                 case .arrival:
-                    self.arrival = timeStringToHour(field)
+                    self.arrival = date(from: field)
                 case .departure:
-                    self.departure = timeStringToHour(field)
+                    self.departure = date(from: field)
                 case .stopHeadingSign:
                     try field.assignOptionalStringTo(&self, for: header)
                 case .stopSequenceNumber:
@@ -166,9 +175,11 @@ public struct StopTime: Hashable, Identifiable, Sendable {
                     if let continuousDropOffValue = Int(field) {
                         self.continuousDropOff = continuousDropOffValue
                     }
+                case .distanceTraveledForShape:
+                    self.distanceTraveledForShape = Double(field.trimmingCharacters(in: .whitespaces))
+                case .timePointType:
+                    self.timePointType = Int(field.trimmingCharacters(in: .whitespaces))
                 case .nonstandard:
-                    try field.assignStringTo(&self, for: header)
-                default:
                     continue
                 }
             }
@@ -176,40 +187,14 @@ public struct StopTime: Hashable, Identifiable, Sendable {
             throw error
         }
     }
-    
-    private func timeStringToHour(_ timeString: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = self.timeZone
-        
-        // Create base date components
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = self.timeZone
-        
-        guard let parsedDate = formatter.date(from: timeString) else { return nil }
-        
-        // Extract only time components
-        let components = calendar.dateComponents([.hour, .minute, .second], from: parsedDate)
-        
-        // Create reference date (2000-01-01) with the correct time
-        var referenceComponents = DateComponents()
-        referenceComponents.year = 2000
-        referenceComponents.month = 1
-        referenceComponents.day = 1
-        referenceComponents.hour = components.hour
-        referenceComponents.minute = components.minute
-        referenceComponents.second = components.second
-        
-        return calendar.date(from: referenceComponents)
-    }
 }
 
 extension StopTime: Equatable {
     public static func == (lhs: StopTime, rhs: StopTime) -> Bool {
         return
         lhs.tripID == rhs.tripID &&
-        lhs.stopID == rhs.stopID
+        lhs.stopID == rhs.stopID &&
+        lhs.stopSequenceNumber == rhs.stopSequenceNumber
     }
 }
 
@@ -259,10 +244,15 @@ public struct StopTimes: Identifiable, Sendable {
         let headerRecord = String(records[0])
         self.headerFields = try headerRecord.readHeader()
 
+        guard let referenceMidnight = GTFSDateParsing.referenceMidnight(in: timeZone) else {
+            throw LSError.invalidFieldType
+        }
+
         self.stopTimes.reserveCapacity(records.count - 1)
         for stopTimeRecord in records[1 ..< records.count] {
             let stopTime = try StopTime(from: String(stopTimeRecord),
-                                        using: headerFields, timeZone: timeZone)
+                                        using: headerFields, timeZone: timeZone,
+                                        referenceMidnight: referenceMidnight)
             self.add(stopTime)
         }
     }
