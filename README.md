@@ -49,7 +49,7 @@ In your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.5.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0")
 ]
 ```
 
@@ -398,7 +398,7 @@ Those when its `serviceID` is in `feed.activeServices(on: day)`, which combines 
 
 LocomoSwift ships with a full **DocC** catalogue for both modules:
 
-- [`LocomoSwiftGTFS`](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc) — [Getting Started](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md), [Configuring Data Sources](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md), [Working with Shapes](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md)
+- [`LocomoSwiftGTFS`](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc) — [Getting Started](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md), [Configuring Data Sources](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md), [Working with Shapes](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md), [Migrating to 2.0](Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md)
 - [`LocomoSwiftRT`](Sources/LocomoSwiftRT/LocomoSwiftRT.docc) — [Fetching Realtime Data](Sources/LocomoSwiftRT/LocomoSwiftRT.docc/FetchingRealtimeData.md)
 
 API documentation is built for each release by the [Swift Package Index](https://swiftpackageindex.com/RailMapiOS/LocomoSwift). Changes are listed in the [changelog](CHANGELOG.md), and [llms.txt](llms.txt) summarises the package for AI assistants.

@@ -12,7 +12,7 @@ Add LocomoSwift to your `Package.swift` dependencies:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.5.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0")
 ]
 ```
 
@@ -207,6 +207,10 @@ func boot(_ app: Application) async throws {
 ```
 
 Tested on Linux x86_64 and ARM64 (Raspberry Pi 4/5, AWS Graviton) via the `swift:6.2-jammy` Docker image.
+
+## Migrating From 1.x
+
+See <doc:MigratingTo2>.
 
 ## Migrating from 1.2.x
 

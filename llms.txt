@@ -2,7 +2,7 @@
 
 > Swift package that parses GTFS Static (GTFS Schedule) feeds and decodes GTFS Realtime trip updates, vehicle positions, and service alerts. Runs on iOS 15+, macOS 12+, tvOS 15+, watchOS 8+, visionOS, and Linux. Requires Swift 6.2. MIT license.
 
-Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.5.0")`
+Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.0.0")`
 
 Products: `LocomoSwift` (everything), `LocomoSwiftGTFS` (static only), `LocomoSwiftRT` (realtime, depends on `LocomoSwiftGTFS`).
 
@@ -31,6 +31,7 @@ Things to know:
 - [Getting started](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/GettingStarted.md): load feeds, read their data, service days, Linux
 - [Data sources](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/DataSourceConfiguration.md): presets, custom providers, API keys
 - [Realtime](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftRT/LocomoSwiftRT.docc/FetchingRealtimeData.md): trip updates, vehicle positions, alerts, caching, custom decoders
+- [Migrating to 2.0](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md): what changes for code written for 1.x
 - [Shapes](https://raw.githubusercontent.com/RailMapiOS/LocomoSwift/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/WorkingWithShapes.md): polylines and MapKit
 
 ## Optional

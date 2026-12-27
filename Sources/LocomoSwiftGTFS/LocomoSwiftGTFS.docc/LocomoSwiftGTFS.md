@@ -39,6 +39,7 @@ let feed = try await Feed(from: source)
 - <doc:GettingStarted>
 - <doc:DataSourceConfiguration>
 - <doc:WorkingWithShapes>
+- <doc:MigratingTo2>
 
 ### Loading Feeds
 

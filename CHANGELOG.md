@@ -5,6 +5,8 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 
 ## 2.0.0 (unreleased)
 
+The [migration guide](https://github.com/RailMapiOS/LocomoSwift/blob/main/Sources/LocomoSwiftGTFS/LocomoSwiftGTFS.docc/MigratingTo2.md) shows how to update your code.
+
 ### Added
 
 - `ServiceTime`, a time in a service day, which may go beyond 24 hours. `date(on:in:)` gives the actual moment, clock changes included.
@@ -38,7 +40,7 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 
 ### Performance
 
-- A stop time takes 88 bytes instead of 232, a shape point 48 instead of 104. Loading the TaM Montpellier feed (745,000 stop times) takes 155 MB of memory instead of 261, and 0.13 seconds instead of 0.26 on an Apple M2.
+- A stop time takes 88 bytes instead of 232, a shape point 48 instead of 104. Loading the TaM Montpellier feed (745,000 stop times) takes 149 MB of memory instead of 262, and 0.13 seconds instead of 0.26 on an Apple M2.
 
 ## 1.5.0 — 2026-12-27
 

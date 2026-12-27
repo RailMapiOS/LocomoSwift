@@ -26,7 +26,7 @@ extension FeedIndex {
     }
 }
 
-/// The schedule of a ``FeedIndex``, with the delays and cancellations of
+/// The schedule of a `FeedIndex`, with the delays and cancellations of
 /// realtime trip updates.
 ///
 /// ```swift
