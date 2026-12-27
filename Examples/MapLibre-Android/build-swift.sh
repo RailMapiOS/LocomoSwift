@@ -12,7 +12,7 @@ fi
 export ANDROID_NDK_HOME
 [ -d "$ANDROID_NDK_HOME" ] || { echo "error: no NDK in $ANDROID_NDK_HOME" >&2; exit 1; }
 
-build=("${SWIFT:-swift}" build --package-path swift -c release
+build=("${SWIFT:-swift}" build --package-path swift -c release --pkg-config-path swift/pkgconfig
     --swift-sdk aarch64-unknown-linux-android28 --static-swift-stdlib)
 "${build[@]}"
 
