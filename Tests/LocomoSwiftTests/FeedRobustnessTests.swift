@@ -57,7 +57,7 @@ struct FeedRobustnessTests {
 
     @Test("Missing or malformed times are nil", arguments: ["", "8h05", "08:60:00", "08:05", "-1:00:00"])
     func invalidTimes(raw: String) {
-        #expect(GTFSDateParsing.secondsSinceMidnight(raw) == nil)
+        #expect(GTFSDateParsing.secondsSinceMidnight(raw.utf8) == nil)
     }
 
     @Test("Unknown columns are ignored and optional columns are decoded")

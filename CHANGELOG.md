@@ -5,10 +5,13 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 
 ## Unreleased
 
+## 1.4.0 — 2026-12-27
+
 ### Added
 
 - `calendar.txt` support: `Feed.serviceCalendars`, `ServiceCalendars`, `ServiceCalendar`. A feed folder may now omit `calendar_dates.txt` when it has `calendar.txt`.
 - Extended route types (100–1799) are mapped to the closest basic `RouteType`; the published code is kept in `Route.rawType`. A single one used to make the whole feed fail.
+- `FeedIndex`: fast lookups by ID, and joins from trips and stops to stop times and from shapes to points.
 
 ### Fixed
 
@@ -22,4 +25,5 @@ Earlier versions are described on the [releases page](https://github.com/RailMap
 
 ### Performance
 
-- `stop_times.txt` parses about 100 times faster, and `calendar_dates.txt` about 40 times faster: times and dates no longer go through `DateFormatter`.
+- Times and dates no longer go through `DateFormatter`, which took most of the loading time. `calendar_dates.txt` parses about 40 times faster.
+- `stop_times.txt` and `shapes.txt` are read straight from their bytes. With both changes, `stop_times.txt` parses several hundred times faster than in 1.3.1.

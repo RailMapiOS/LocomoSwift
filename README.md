@@ -26,7 +26,8 @@ print("\(feed.stops?.stops.count ?? 0) stops, \(updates.count) live trips")
 
 - **GTFS Static** — Parse ZIP or folder-based feeds: agencies, routes, stops, trips, stop times, calendars, calendar dates, shapes
 - **GTFS Realtime v2.0** — Trip updates with stop time properties, vehicle positions with congestion / occupancy / multi-carriage details, service alerts with severity and translated text/images, and realtime shapes
-- **Fast** — 745,000 stop times (TaM Montpellier) download and load in about 2 seconds on an Apple silicon Mac, release build
+- **Fast** — A feed with 745,000 stop times (TaM Montpellier) loads in about 0.3 seconds on an Apple M2, on macOS and on Linux (release build, download excluded)
+- **Fast joins** — `FeedIndex` finds the stop times of a trip or a stop, and the points of a shape, without scanning the feed
 - **Cross-platform** — Compiles on iOS / macOS / tvOS / watchOS / visionOS **and Linux** (server-side Swift, Vapor, Docker on x86_64 and ARM64)
 - **DataSource presets** — Pre-configured sources for SNCF, SBB, TaM Montpellier, and more
 - **Custom DataSources** — Inject your own endpoints for any transit provider
@@ -47,7 +48,7 @@ In your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.3.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.4.0")
 ]
 ```
 
@@ -160,10 +161,10 @@ let feed = try await Feed(from: .sncfTER)
 let updates = try await RealtimeManager().fetchTripUpdates(from: .sncfTER)
 
 let stopIDs = Set(feed.stops?.filter { $0.name == "Rennes" }.map(\.stopID) ?? [])
-let trips = Dictionary(feed.trips?.map { ($0.tripID, $0) } ?? [], uniquingKeysWith: { first, _ in first })
+let index = FeedIndex(feed)
 
 for update in updates {
-    guard let tripID = update.trip.tripID, let trip = trips[tripID] else { continue }
+    guard let tripID = update.trip.tripID, let trip = index.trip(tripID) else { continue }
     for stop in update.stopTimeUpdates {
         guard let stopID = stop.stopID, stopIDs.contains(stopID),
               let delay = stop.departureDelay ?? stop.arrivalDelay, delay > 0 else { continue }
@@ -354,6 +355,9 @@ GTFS times belong to a service day, not a calendar date. `StopTime.arrival` and 
 
 **Are realtime delays merged into the static feed?**
 Not yet: `Feed.applyRealtimeUpdates` and `Feed.realtimeStatus(for:)` are placeholders. Join on the trip ID, as in the [recipe](#recipe-live-delays-at-a-station).
+
+**How do I find the stops of a trip, or the trips at a stop?**
+Create a `FeedIndex(feed)` once, then call `stopTimes(forTrip:)` or `stopTimes(atStop:)`. Filtering `feed.stopTimes` works too, but reads the whole collection each time.
 
 **Which days does a trip run?**
 Look up its `serviceID` in `feed.serviceCalendars` (weekly pattern) and `feed.calendarDates` (added and removed dates). There is no combined query yet.

@@ -12,7 +12,7 @@ Add LocomoSwift to your `Package.swift` dependencies:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.3.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "1.4.0")
 ]
 ```
 
@@ -98,6 +98,23 @@ if let shapes = feed.shapes {
     }
 }
 ```
+
+## Join Trips, Stops, and Shapes
+
+GTFS files refer to each other by ID. ``FeedIndex`` reads the feed once, then answers each lookup without scanning it:
+
+```swift
+let index = FeedIndex(feed)
+
+for stopTime in index.stopTimes(forTrip: "T42") {
+    print(index.stop(stopTime.stopID)?.name ?? "?")
+}
+
+let calls = index.stopTimes(atStop: "S1")   // every trip calling at S1, whatever the day
+let path = index.points(forShape: "SH1")    // ready to draw
+```
+
+Build the index once and keep it. It is a snapshot, so create a new one when the feed changes.
 
 ## Parse In-Memory CSV
 
