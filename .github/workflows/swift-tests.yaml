@@ -11,15 +11,18 @@ on:
 jobs:
   test-macos:
     name: Test (macOS)
-    runs-on: macos-15
+    runs-on: macos-26
+    env:
+      # Swift 6.2, the oldest version the package supports. It has to be the one
+      # of Xcode: the toolchains of swift.org do not see the types that need both
+      # MapKit and SwiftUI, like MapPolyline.
+      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Swift
-        uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: '6.2'
+      - name: Show the version of Swift
+        run: swift --version
 
       - name: Build
         run: swift build
