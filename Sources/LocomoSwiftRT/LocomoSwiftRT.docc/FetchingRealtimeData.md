@@ -85,6 +85,23 @@ let journey = live.stopTimes(forTrip: tripID, on: today)
 
 If a provider gives both a time and a delay, the time is used, unless they contradict each other. If most updates end up in ``LiveFeedIndex/unmatchedUpdates``, the realtime feed was made for another version of the schedule.
 
+### Trips That Run at a Frequency
+
+Some feeds describe a metro line with a single trip that runs every few minutes. ``LiveFeedIndex`` gives a departure for each run, and applies an update to the run that it is about. The scheduled times of these runs are approximate, unless the frequency is exact:
+
+```swift
+for departure in live.departures(atStop: stopID, on: today) {
+    if let frequency = departure.frequency, !frequency.isExact, departure.estimatedDeparture == nil {
+        print("every \(frequency.headway / 60) min")
+    }
+}
+
+// The stops of one run
+let run = live.stopTimes(forTrip: tripID, on: today, startingAt: ServiceTime("07:20:00"))
+```
+
+A vehicle rarely leaves exactly when the frequency says. An update for a run at 7:18 therefore replaces the run expected at 7:20, unless that one has its own update.
+
 ### DUPLICATED / REPLACEMENT Trips
 
 When a producer adds an extra trip on top of the schedule, the trip's ``RealtimeTripUpdate/trip`` carries `scheduleRelationship == .duplicated` (or `.new`, `.replacement`) and the details land in ``RealtimeTripUpdate/tripProperties``:

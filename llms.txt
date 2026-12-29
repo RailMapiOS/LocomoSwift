@@ -2,7 +2,7 @@
 
 > Swift package that parses GTFS Static (GTFS Schedule) feeds and decodes GTFS Realtime trip updates, vehicle positions, and service alerts. Runs on iOS 15+, macOS 12+, tvOS 15+, watchOS 8+, visionOS, Linux, and Android. Requires Swift 6.2 (6.4 for Android). MIT license.
 
-Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.1.0")`
+Install with Swift Package Manager: `.package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.2.0")`
 
 Products: `LocomoSwift` (everything), `LocomoSwiftGTFS` (static only), `LocomoSwiftRT` (realtime, depends on `LocomoSwiftGTFS`), `LocomoSwiftMapKit` (MapKit types; not included in `LocomoSwift`, empty on Linux and Android).
 
@@ -17,6 +17,8 @@ let updates = try await manager.fetchTripUpdates(from: .sncfTER)
 Things to know:
 
 - Collections on `Feed` can be used like arrays, and are empty when the feed does not have the file: `agencies`, `routes`, `stops`, `trips`, `stopTimes`, `serviceCalendars` (calendar.txt), `calendarDates` (calendar_dates.txt), `shapes`.
+- All the other files of the GTFS reference are arrays on `Feed`: `frequencies`, `transfers`, `pathways`, `levels`, `translations`, `attributions`, `licenses`, `notices`, `noticeAssignments`, `tripSegments`, `fareAttributes`, `fareRules`, `fareProducts`, `fareMedia`, `riderCategories`, `fareLegRules`, `fareLegJoinRules`, `fareTransferRules`, `timeframes`, `areas`, `areaStops` (stop_areas.txt), `networks`, `networkRoutes` (route_networks.txt), `locationGroups`, `locationGroupStops`, `onDemandZones` (locations.geojson), `bookingRules`. `feedInfo` is an optional value.
+- A trip in `frequencies` runs many times a day, and its stop times are only a model. `live.departures(atStop:on:)` gives each run; `FeedIndex.stopTimes(atStop:)` does not. `departure.frequency` is `nil` for ordinary trips.
 - Presets: `.sncfTER`, `.sncfTGV`, `.sncfIntercites` (all three load the same SNCF feed), `.breizhgoTER`, `.tamMontpellier`, `.sbb` (its realtime feeds need a key: `withAuthentication(.header(name: "Authorization", value: "Bearer KEY"))`), and without a key `.trenitaliaFrance`, `.eurostar`, `.flixbus`, `.idfMobilites`, `.starRennes`, `.naolibNantes`, `.tisseoToulouse`, `.ileviaLille`, `.lignesAzurNice`, `.bibusBrest`, `.ctsStrasbourg`, `.renfe`, `.renfeCercanias`, `.cpPortugal`, `.carrisMetropolitana`, `.romaMobilita`, `.pidPrague`, `.vbbBerlin`, `.ovapiNetherlands`, `.enturNorway`, `.hslHelsinki`, `.mbtaBoston`, `.translinkQueensland`. Use `DataSource(...)` for any other provider.
 - `StopTime.arrival` and `.departure` are a `ServiceTime` (seconds since the start of the service day; 25:30:00 is 1:30 AM the day after), not a `Date`. Convert with `time.date(on: ServiceDate, in: TimeZone)`.
 - Days are a `ServiceDate` (no time, no time zone). `feed.activeServices(on: day)` returns the `serviceID`s that run that day, from calendar.txt and calendar_dates.txt.
@@ -24,7 +26,7 @@ Things to know:
 - To join data, create `FeedIndex(feed)` once and use `trip(_:)`, `stop(_:)`, `route(_:)`, `stopTimes(forTrip:)`, `stopTimes(atStop:)`, `points(forShape:)`. Do not filter `feed.stopTimes` in a loop.
 - To combine static and realtime data, use `let live = FeedIndex(feed).applying(updates)`, then `live.departures(atStop:on:)` or `live.stopTimes(forTrip:on:)`. Each `LiveStopTime` has `departure`, `scheduledDeparture`, `estimatedDeparture`, `departureDelay` (the same for arrivals), and `status` (`scheduled`, `added`, `skipped`, `canceled`). Do not join on the trip ID yourself.
 - To draw on a map, import `LocomoSwiftMapKit`: `stop.coordinate`, and on a `FeedIndex` `coordinates(forShape:)`, `polyline(forShape:)` (`MKPolyline?`), `mapPolyline(forShape:)` (SwiftUI, iOS 17+), `region(forShape:)`. They return `nil` or an empty array when the feed has no such shape.
-- Not supported: fares, frequencies, transfers, feed_info, trip planning.
+- Not supported: trip planning, and computing the price of a journey (fares are read as they are). Files that are not in the GTFS reference are listed in `feed.issues` with the kind `unsupportedFile`.
 
 ## Documentation
 

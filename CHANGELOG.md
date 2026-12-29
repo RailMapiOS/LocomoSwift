@@ -3,6 +3,20 @@
 This project follows [Semantic Versioning](https://semver.org).
 Earlier versions are described on the [releases page](https://github.com/RailMapiOS/LocomoSwift/releases).
 
+## 2.2.0 — 2026-12-29
+
+### Added
+
+- Every file of the GTFS reference is read, 36 instead of 8: `feed.frequencies`, `transfers`, `pathways`, `levels`, `feedInfo`, `translations`, `attributions`, `licenses`, notices, both versions of fares, and on-demand services. The README lists them all.
+- `departures(atStop:on:)` and `stopTimes(forTrip:on:)` give each run of a trip described in `frequencies.txt`, with its own realtime updates. A metro that runs every 5 minutes used to have a single departure. `LiveStopTime.frequency` tells such a trip apart.
+- `Feed.issues` lists the text files that LocomoSwift does not read, as `unsupportedFile`. They do not make loading fail in strict mode.
+- `StopTimes.onDemand` has the columns of `stop_times.txt` for on-demand services, and `Route.networkID` the fare network of a route.
+
+### Changed
+
+- `FeedIssue.Kind`, `StopTimeField`, and `RouteField` have new cases. A `switch` without a `default` must handle them.
+- `Feed.issues` is no longer empty for a valid feed with files specific to its producer. To look for mistakes only, leave out the `unsupportedFile` kind.
+
 ## 2.1.0 — 2026-12-27
 
 ### Added

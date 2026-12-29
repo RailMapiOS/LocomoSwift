@@ -14,6 +14,25 @@ enum FeedContainer: Sendable {
     case folder(URL)
     case archive(URL)
 
+    /// The names of the files next to `stops.txt` or, failing that, to the first
+    /// other file of a feed.
+    func fileNames() throws -> [String] {
+        switch self {
+        case .folder(let url):
+            return try FileManager.default.contentsOfDirectory(atPath: url.path)
+        case .archive(let url):
+            let paths = try Archive(url: url, accessMode: .read)
+                .filter { $0.type == .file }
+                .map { $0.path.split(separator: "/").map(String.init) }
+                .filter { $0.first != "__MACOSX" }
+            let feedFile = FeedLoader.mainFiles.lazy.compactMap { name in
+                paths.filter { $0.last?.lowercased() == name }.min { $0.count < $1.count }
+            }.first
+            guard let folder = feedFile?.dropLast() else { return [] }
+            return paths.filter { $0.dropLast() == folder }.compactMap(\.last)
+        }
+    }
+
     /// Returns the bytes of a GTFS file, or `nil` if there is no such file.
     func contents(of fileName: String) throws -> Data? {
         switch self {
@@ -53,6 +72,11 @@ struct FeedLoader: Sendable {
     let mode: Feed.LoadingMode
 
     typealias Loaded<Table> = (table: Table?, issues: [FeedIssue])
+
+    static let mainFiles = [
+        "stops.txt", "routes.txt", "trips.txt", "stop_times.txt", "agency.txt",
+        "calendar.txt", "calendar_dates.txt", "shapes.txt",
+    ]
 
     func load() async throws -> Feed {
         async let agencies = load("agency.txt", isRequired: true) { try Agencies(from: $0, log: &$1) }
@@ -94,12 +118,114 @@ struct FeedLoader: Sendable {
             try log.reject(.missingFile)
             feed.issues += log.issues
         }
+        try await loadOptionalFiles(into: &feed)
 
         // Tolerating a damaged feed is not accepting anything as a feed.
         guard !(feed.agencies.isEmpty && feed.routes.isEmpty && feed.stops.isEmpty
                 && feed.trips.isEmpty && feed.stopTimes.isEmpty)
         else { throw LSError.missingRequiredFields }
         return feed
+    }
+
+    // MARK: Optional files
+
+    /// A file that few feeds have.
+    private struct OptionalFile: Sendable {
+        let name: String
+        /// Reads the file, and returns how to store its contents.
+        let read: @Sendable (Data, inout FeedIssueLog) throws -> @Sendable (inout Feed) -> Void
+
+        init(_ name: String, _ read: @escaping @Sendable (Data, inout FeedIssueLog) throws -> @Sendable (inout Feed) -> Void) {
+            self.name = name
+            self.read = read
+        }
+
+        init<Row: FeedRow>(_ path: any WritableKeyPath<Feed, [Row]> & Sendable) {
+            self.init(Row.fileName) { data, log in
+                let rows = try Row.rows(from: FeedLoader.text(from: data, &log), log: &log)
+                return { $0[keyPath: path] = rows }
+            }
+        }
+    }
+
+    private static let optionalFiles: [OptionalFile] = [
+        OptionalFile(FeedInfo.fileName) { data, log in
+            let info = try FeedInfo.rows(from: text(from: data, &log), log: &log).first
+            return { $0.feedInfo = info }
+        },
+        OptionalFile(OnDemandZone.fileName) { data, log in
+            let zones = try OnDemandZone.zones(from: data, log: &log)
+            return { $0.onDemandZones = zones }
+        },
+        OptionalFile(\.frequencies),
+        OptionalFile(\.transfers),
+        OptionalFile(\.pathways),
+        OptionalFile(\.levels),
+        OptionalFile(\.locationGroups),
+        OptionalFile(\.locationGroupStops),
+        OptionalFile(\.bookingRules),
+        OptionalFile(\.notices),
+        OptionalFile(\.noticeAssignments),
+        OptionalFile(\.tripSegments),
+        OptionalFile(\.translations),
+        OptionalFile(\.attributions),
+        OptionalFile(\.licenses),
+        OptionalFile(\.fareAttributes),
+        OptionalFile(\.fareRules),
+        OptionalFile(\.fareProducts),
+        OptionalFile(\.fareMedia),
+        OptionalFile(\.riderCategories),
+        OptionalFile(\.fareLegRules),
+        OptionalFile(\.fareLegJoinRules),
+        OptionalFile(\.fareTransferRules),
+        OptionalFile(\.timeframes),
+        OptionalFile(\.areas),
+        OptionalFile(\.areaStops),
+        OptionalFile(\.networks),
+        OptionalFile(\.networkRoutes),
+    ]
+
+    /// Loads the optional files that are there, and lists those that cannot be
+    /// read, whether they are new in GTFS or specific to the producer.
+    private func loadOptionalFiles(into feed: inout Feed) async throws {
+        let names = ((try? container.fileNames()) ?? []).sorted()
+        let present = Set(names.map { $0.lowercased() })
+        let files = Self.optionalFiles.filter { present.contains($0.name) }
+
+        let loaded = try await withThrowingTaskGroup(
+            of: (Int, Loaded<@Sendable (inout Feed) -> Void>).self
+        ) { group in
+            for (index, file) in files.enumerated() {
+                group.addTask { (index, try loadOptionalFile(file)) }
+            }
+            return try await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+        }
+        for index in files.indices {
+            loaded[index]?.table?(&feed)
+            feed.issues += loaded[index]?.issues ?? []
+        }
+
+        let known = Set(Self.mainFiles + Self.optionalFiles.map(\.name))
+        for name in names where !known.contains(name.lowercased()) && !name.hasPrefix(".")
+            && ["txt", "csv", "geojson"].contains(name.split(separator: ".").last?.lowercased()) {
+            var log = FeedIssueLog(file: name, mode: mode)
+            log.record(.unsupportedFile)
+            feed.issues += log.issues
+        }
+    }
+
+    private func loadOptionalFile(_ file: OptionalFile) throws -> Loaded<@Sendable (inout Feed) -> Void> {
+        var log = FeedIssueLog(file: file.name, mode: mode)
+        let data: Data?
+        do {
+            data = try container.contents(of: file.name)
+        } catch {
+            try log.reject(.unreadableFile, reason: error)
+            return (nil, log.issues)
+        }
+        guard let data, !data.isEmpty else { return (nil, log.issues) }
+        let store = try file.read(data, &log)
+        return (store, log.issues)
     }
 
     private func load<Table>(

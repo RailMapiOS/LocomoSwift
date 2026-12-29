@@ -49,6 +49,8 @@ public enum RouteField: String, Hashable, Sendable {
   case pickupPolicy = "continuous_pickup"
   /// Route drop off policy field.
   case dropOffPolicy = "continuous_drop_off"
+  /// Fare network ID field.
+  case networkID = "network_id"
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
 }
@@ -111,6 +113,9 @@ public struct Route: Hashable, Identifiable, Sendable {
   public var pickupPolicy: ContinuousBoarding?
   /// Whether passengers can leave between stops.
   public var dropOffPolicy: ContinuousBoarding?
+  /// The group of routes that ``FareLegRule/networkID`` refers to. Some feeds
+  /// list it in ``Feed/networkRoutes`` instead.
+  public var networkID: LSID?
 
   public static let requiredFields: Set<RouteField>
     = [.routeID, .type]
@@ -118,7 +123,7 @@ public struct Route: Hashable, Identifiable, Sendable {
     = [.agencyID, .name, .shortName]
   public static let optionalFields: Set<RouteField>
     = [.details, .url, .color, .textColor, .sortOrder,
-       .pickupPolicy, .dropOffPolicy]
+       .pickupPolicy, .dropOffPolicy, .networkID]
 
   public init(
         routeID: LSID = "Unidentified route",
@@ -132,7 +137,8 @@ public struct Route: Hashable, Identifiable, Sendable {
         textColor: LSColor? = nil,
         sortOrder: UInt? = nil,
         pickupPolicy: ContinuousBoarding? = nil,
-        dropOffPolicy: ContinuousBoarding? = nil
+        dropOffPolicy: ContinuousBoarding? = nil,
+        networkID: LSID? = nil
     ) {
     self.routeID = routeID
     self.agencyID = agencyID
@@ -146,6 +152,7 @@ public struct Route: Hashable, Identifiable, Sendable {
     self.sortOrder = sortOrder
     self.pickupPolicy = pickupPolicy
     self.dropOffPolicy = dropOffPolicy
+    self.networkID = networkID
   }
 
   public init(from record: String, using headers: [RouteField]) throws {
@@ -183,6 +190,7 @@ public struct Route: Hashable, Identifiable, Sendable {
             pickupPolicy = try values.optional(field, column, &log) { UInt8($0).flatMap(ContinuousBoarding.init) }
         case .dropOffPolicy:
             dropOffPolicy = try values.optional(field, column, &log) { UInt8($0).flatMap(ContinuousBoarding.init) }
+        case .networkID: networkID = values.optionalString(field)
         case .nonstandard: break
         }
     }

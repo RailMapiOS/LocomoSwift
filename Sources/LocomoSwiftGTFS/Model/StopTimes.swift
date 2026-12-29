@@ -49,6 +49,18 @@ public enum StopTimeField: String, Hashable, Sendable {
     case distanceTraveledForShape = "shape_dist_traveled"
     /// Stop time point type field.
     case timePointType = "timepoint"
+    /// On-demand group of stops field.
+    case locationGroupID = "location_group_id"
+    /// On-demand zone field.
+    case zoneID = "location_id"
+    /// Start of the on-demand service field.
+    case windowStart = "start_pickup_drop_off_window"
+    /// End of the on-demand service field.
+    case windowEnd = "end_pickup_drop_off_window"
+    /// Booking rule to board field.
+    case pickupBookingRuleID = "pickup_booking_rule_id"
+    /// Booking rule to get off field.
+    case dropOffBookingRuleID = "drop_off_booking_rule_id"
     /// Used when a nonstandard field is found within a GTFS feed.
     case nonstandard = "nonstandard"
 }
@@ -168,6 +180,9 @@ public struct StopTimes: Identifiable, RandomAccessCollection, Sendable {
     public let id = UUID()
     public var headerFields = [StopTimeField]()
     public var stopTimes = [StopTime]()
+    /// What the stop times of on-demand services have in addition. Empty for
+    /// ordinary services.
+    public var onDemand = [OnDemandStopTime]()
     
     public var startIndex: Int { stopTimes.startIndex }
     public var endIndex: Int { stopTimes.endIndex }
@@ -208,9 +223,14 @@ public struct StopTimes: Identifiable, RandomAccessCollection, Sendable {
     init(from content: String, log: inout FeedIssueLog) throws {
         var tripIDs = StringPool(), stopIDs = StringPool(), headSigns = StringPool()
         var sequences = SequenceReader(isLenient: log.isLenient)
+        // Kept apart, so that millions of ordinary stop times do not get bigger.
+        var onDemand: [OnDemandStopTime] = [], current: OnDemandStopTime?
         (headerFields, stopTimes) = try CSVByteReader.readTable(
             content, keys: [.tripID], expected: [.stopID, .stopSequenceNumber, .arrival, .departure], log: &log,
-            makeRow: { StopTime() },
+            makeRow: {
+                current = nil
+                return StopTime()
+            },
             assign: { stopTime, column, field, values, log in
                 func time() -> ServiceTime? {
                     if let time = values.time(field) { return time }
@@ -218,6 +238,11 @@ public struct StopTimes: Identifiable, RandomAccessCollection, Sendable {
                         log.record(.invalidValue, column: column.rawValue, value: values.string(field))
                     }
                     return nil
+                }
+                func set<Value>(_ path: WritableKeyPath<OnDemandStopTime, Value?>, _ value: Value?) {
+                    guard let value else { return }
+                    current = current ?? OnDemandStopTime()
+                    current?[keyPath: path] = value
                 }
                 switch column {
                 case .tripID: stopTime.tripID = tripIDs.string(field, in: values)
@@ -233,11 +258,24 @@ public struct StopTimes: Identifiable, RandomAccessCollection, Sendable {
                 case .continuousDropOff: stopTime.continuousDropOff = values.code(field, column, &log)
                 case .distanceTraveledForShape: stopTime.distanceTraveledForShape = values.double(field)
                 case .timePointType: stopTime.timePointType = values.code(field, column, &log)
+                case .locationGroupID: set(\.locationGroupID, values.optionalString(field))
+                case .zoneID: set(\.zoneID, values.optionalString(field))
+                case .windowStart: set(\.windowStart, time())
+                case .windowEnd: set(\.windowEnd, time())
+                case .pickupBookingRuleID: set(\.pickupBookingRuleID, values.optionalString(field))
+                case .dropOffBookingRuleID: set(\.dropOffBookingRuleID, values.optionalString(field))
                 case .nonstandard: break
                 }
             },
-            finish: { $0.stopSequenceNumber = sequences.next(for: $0.tripID) }
+            finish: {
+                $0.stopSequenceNumber = sequences.next(for: $0.tripID)
+                guard var row = current else { return }
+                row.tripID = $0.tripID
+                row.stopSequenceNumber = $0.stopSequenceNumber
+                onDemand.append(row)
+            }
         )
+        self.onDemand = onDemand
     }
 
     /// Initialize stop times dataset from file.

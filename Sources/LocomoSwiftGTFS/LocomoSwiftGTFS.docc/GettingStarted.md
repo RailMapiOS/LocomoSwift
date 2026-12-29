@@ -12,7 +12,7 @@ Add LocomoSwift to your `Package.swift` dependencies:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.1.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.2.0")
 ]
 ```
 
@@ -110,6 +110,24 @@ for shapeID in feed.shapes.shapeIDs {
 
 Each collection can be used like an array. It is empty when the feed does not have the file: many feeds have no shapes, for example.
 
+The files that few feeds have are there too:
+
+```swift
+print(feed.feedInfo?.publisherName ?? "?", feed.feedInfo?.endDate ?? "?")
+
+for product in feed.fareProducts {
+    print(product.name ?? product.fareProductID, product.amount, product.currency)
+}
+
+let slowTransfers = feed.transfers.filter { ($0.minimumTime ?? 0) > 300 }
+```
+
+A file that is not part of the GTFS reference is not read. ``Feed/issues`` lists it, so that you know that the feed holds something more:
+
+```swift
+let ignored = feed.issues.filter { $0.kind == .unsupportedFile }.map(\.file)
+```
+
 ## Join Trips, Stops, and Shapes
 
 GTFS files refer to each other by ID. ``FeedIndex`` reads the feed once, then answers each lookup without scanning it:
@@ -141,7 +159,7 @@ S2,Bravo,48.8606,2.3376
 let stops = try Stops(from: csv)
 ```
 
-The same pattern works for ``Agencies``, ``Routes``, ``Trips``, ``StopTimes``, ``ServiceCalendars``, ``CalendarDates``, and ``Shapes``.
+The same pattern works for ``Agencies``, ``Routes``, ``Trips``, ``StopTimes``, ``ServiceCalendars``, ``CalendarDates``, and ``Shapes``. The rows of the other files are read with ``FeedRow/rows(from:)``, as in `Transfer.rows(from: csv)`.
 
 ## Times and Service Days
 
@@ -161,6 +179,8 @@ for stopTime in index.stopTimes(atStop: "S1") {
     print(trip.headSign ?? trip.tripID, departure)
 }
 ```
+
+This code leaves out the trips that run at a frequency, such as every 5 minutes: their stop times are only a model, see ``Frequency``. `departures(atStop:on:)`, in `LocomoSwiftRT`, handles them.
 
 Trips past midnight belong to the service of the day before: at 1 AM, look at both days. The raw data is in ``Feed/serviceCalendars`` and ``Feed/calendarDates``; a feed may provide either or both.
 

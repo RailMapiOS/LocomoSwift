@@ -27,6 +27,9 @@ public struct LiveStopTime: Hashable, Identifiable, Sendable {
     public struct ID: Hashable, Sendable {
         public let tripID: LSID
         public let day: ServiceDate
+        /// When this run of the trip leaves its first stop, or `nil` for a trip
+        /// that runs once a day. See ``LiveStopTime/frequency``.
+        public let startTime: ServiceTime?
         public let stopSequenceNumber: UInt
     }
 
@@ -38,7 +41,14 @@ public struct LiveStopTime: Hashable, Identifiable, Sendable {
     /// The trip as scheduled, or `nil` if it was added.
     public let trip: Trip?
     /// The stop time as scheduled, or `nil` if the trip was added or replaced.
+    ///
+    /// Its times are only a model if there is a ``frequency``.
     public let stopTime: StopTime?
+    /// How often the trip runs, or `nil` if it runs once a day.
+    ///
+    /// Unless it is `isExact`, the scheduled times are approximate:
+    /// rather than showing them, tell passengers how long they may wait.
+    public let frequency: Frequency?
 
     public let scheduledArrival: Date?
     public let scheduledDeparture: Date?
@@ -72,15 +82,42 @@ public struct LiveStopTime: Hashable, Identifiable, Sendable {
     }
 }
 
+/// One run of a trip.
+struct TripRun: Hashable {
+    let tripID: LSID
+    let day: ServiceDate
+    /// When the run leaves the first stop, for a trip that runs at a frequency.
+    var startTime: ServiceTime?
+    var frequency: Frequency?
+
+    // The frequency follows from the rest.
+    static func == (left: TripRun, right: TripRun) -> Bool {
+        left.tripID == right.tripID && left.day == right.day && left.startTime == right.startTime
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(tripID)
+        hasher.combine(day)
+        hasher.combine(startTime)
+    }
+
+    /// The moment to count the times of `rows` from.
+    func start(_ rows: [StopTime], in timeZone: TimeZone) -> Date {
+        let start = day.start(in: timeZone)
+        guard let startTime, let first = rows.first?.departure ?? rows.first?.arrival else { return start }
+        return start.addingTimeInterval(TimeInterval(startTime.seconds - first.seconds))
+    }
+}
+
 extension LiveStopTime {
     /// The passage as scheduled, for a service day that starts at `start`.
-    init(_ row: StopTime, of trip: Trip?, on day: ServiceDate, startingAt start: Date, _ update: RealtimeTripUpdate? = nil) {
+    init(_ row: StopTime, of trip: Trip?, _ run: TripRun, startingAt start: Date, _ update: RealtimeTripUpdate? = nil) {
         func date(_ time: ServiceTime?) -> Date? {
             time.map { start.addingTimeInterval(TimeInterval($0.seconds)) }
         }
         self.init(
-            id: ID(tripID: row.tripID, day: day, stopSequenceNumber: row.stopSequenceNumber),
-            stopID: row.stopID, status: .scheduled, trip: trip, stopTime: row,
+            id: ID(tripID: row.tripID, day: run.day, startTime: run.startTime, stopSequenceNumber: row.stopSequenceNumber),
+            stopID: row.stopID, status: .scheduled, trip: trip, stopTime: row, frequency: run.frequency,
             scheduledArrival: date(row.arrival ?? row.departure), scheduledDeparture: date(row.departure ?? row.arrival),
             estimatedArrival: nil, estimatedDeparture: nil, update: update
         )

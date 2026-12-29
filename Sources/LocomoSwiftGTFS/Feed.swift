@@ -93,9 +93,75 @@ public struct Feed: Identifiable, Sendable {
     /// Shapes associated with the feed. Many feeds have none.
     public var shapes: Shapes
 
+    // Most feeds have few of the files below.
+
+    /// Who publishes the feed, and for which period.
+    public var feedInfo: FeedInfo?
+    /// The trips that run again and again during a period.
+    ///
+    /// Their ``stopTimes`` are only a model: see ``Frequency``.
+    public var frequencies: [Frequency] = []
+    /// The rules for changing from a vehicle to another.
+    public var transfers: [Transfer] = []
+    /// The ways between the places of a station.
+    public var pathways: [Pathway] = []
+    /// The levels of stations.
+    public var levels: [StationLevel] = []
+    /// The groups of stops of on-demand services.
+    public var locationGroups: [LocationGroup] = []
+    /// The stops of ``locationGroups``.
+    public var locationGroupStops: [LocationGroupStop] = []
+    /// The zones of on-demand services. ``StopTimes/onDemand`` tells which trips
+    /// serve them.
+    public var onDemandZones: [OnDemandZone] = []
+    /// How to book on-demand services.
+    public var bookingRules: [BookingRule] = []
+    /// Texts to show to passengers.
+    public var notices: [Notice] = []
+    /// What ``notices`` are about.
+    public var noticeAssignments: [NoticeAssignment] = []
+    /// The parts of trips that ``noticeAssignments`` refer to.
+    public var tripSegments: [TripSegment] = []
+    /// The translations of texts of the feed.
+    public var translations: [Translation] = []
+    /// The organizations to credit.
+    public var attributions: [Attribution] = []
+    /// The licenses of the feed and of its files.
+    public var licenses: [FeedLicense] = []
+    /// Fares, in the first version of GTFS fares.
+    public var fareAttributes: [FareAttribute] = []
+    /// Where ``fareAttributes`` apply.
+    public var fareRules: [FareRule] = []
+    /// Tickets, in the second version of GTFS fares.
+    public var fareProducts: [FareProduct] = []
+    /// What holds a ticket, such as a card.
+    public var fareMedia: [FareMedia] = []
+    /// Categories of passengers, such as students.
+    public var riderCategories: [RiderCategory] = []
+    /// The ticket needed on each vehicle.
+    public var fareLegRules: [FareLegRule] = []
+    /// The legs that count as one for ``fareLegRules``.
+    public var fareLegJoinRules: [FareLegJoinRule] = []
+    /// The price of changes between vehicles.
+    public var fareTransferRules: [FareTransferRule] = []
+    /// The periods of the day that ``fareLegRules`` refer to.
+    public var timeframes: [FareTimeframe] = []
+    /// Groups of stops with the same fares.
+    public var areas: [FareArea] = []
+    /// The stops of ``areas``.
+    public var areaStops: [FareAreaStop] = []
+    /// Groups of routes with the same fares.
+    public var networks: [FareNetwork] = []
+    /// The routes of ``networks``.
+    public var networkRoutes: [FareNetworkRoute] = []
+
     /// What was missing or unreadable when the feed was loaded, file by file.
     ///
-    /// Empty for a complete, valid feed, and for a feed created in code.
+    /// Files that LocomoSwift does not read are listed too, as
+    /// ``FeedIssue/Kind-swift.enum/unsupportedFile``.
+    ///
+    /// Empty for a feed created in code, and for a complete, valid feed that
+    /// follows the GTFS reference.
     public internal(set) var issues: [FeedIssue] = []
 
     /// How to deal with the problems found in a feed.

@@ -50,7 +50,7 @@ In your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.1.0")
+    .package(url: "https://github.com/RailMapiOS/LocomoSwift.git", from: "2.2.0")
 ]
 ```
 
@@ -285,12 +285,20 @@ Authentication is applied automatically to all requests (static downloads and re
 | Stop Times | `stop_times.txt` | ✅ |
 | Calendar Dates | `calendar_dates.txt` | ✅ |
 | Calendar | `calendar.txt` | ✅ |
-| Fare Attributes | `fare_attributes.txt` | ❌ |
-| Fare Rules | `fare_rules.txt` | ❌ |
 | Shapes | `shapes.txt` | ✅ |
-| Frequencies | `frequencies.txt` | ❌ |
-| Transfers | `transfers.txt` | ❌ |
-| Feed Info | `feed_info.txt` | ❌ |
+| Frequencies | `frequencies.txt` | ✅ |
+| Transfers | `transfers.txt` | ✅ |
+| Stations | `pathways.txt`, `levels.txt` | ✅ |
+| Feed Info | `feed_info.txt`, `attributions.txt`, `licenses.txt` | ✅ |
+| Translations | `translations.txt` | ✅ |
+| Notices | `notices.txt`, `notice_assignments.txt`, `trip_segments.txt` | ✅ |
+| Fares V1 | `fare_attributes.txt`, `fare_rules.txt` | ✅ |
+| Fares V2 | `fare_products.txt`, `fare_media.txt`, `rider_categories.txt`, `fare_leg_rules.txt`, `fare_leg_join_rules.txt`, `fare_transfer_rules.txt`, `timeframes.txt`, `areas.txt`, `stop_areas.txt`, `networks.txt`, `route_networks.txt` | ✅ |
+| On-demand services | `locations.geojson`, `location_groups.txt`, `location_group_stops.txt`, `booking_rules.txt` | ✅ |
+
+These are all the files of the [GTFS reference](https://gtfs.org/documentation/schedule/reference/) as of April 2026. Any other text file, new in GTFS or specific to a producer, is listed in `feed.issues` as an `unsupportedFile`.
+
+Fares, transfers, and translations are given as they are in the feed: LocomoSwift does not compute the price of a journey, for example.
 
 ## GTFS Realtime Support
 
@@ -396,7 +404,7 @@ Swift packages that read GTFS, as of December 2026:
 | Provider presets | ✅ | ❌ | ❌ |
 | Last code change | 2026 | 2022 | 2021 |
 
-Choose another tool if you need trip planning (LocomoSwift does no routing), fares, or a database-backed store: feeds are held in memory.
+Choose another tool if you need trip planning (LocomoSwift does no routing), the price of a journey (fares are read, but not computed), or a database-backed store: feeds are held in memory.
 
 ## FAQ
 
@@ -426,6 +434,9 @@ Yes: `FeedIndex(feed).applying(updates)` gives the live departures from a stop a
 
 **How do I find the stops of a trip, or the trips at a stop?**
 Create a `FeedIndex(feed)` once, then call `stopTimes(forTrip:)` or `stopTimes(atStop:)`. Filtering `feed.stopTimes` works too, but reads the whole collection each time.
+
+**What about a metro that runs every 5 minutes?**
+Some feeds describe such a line with a single trip and a line in `frequencies.txt`. `live.departures(atStop:on:)` gives every departure, while `stopTimes(atStop:)` only gives the model. If `departure.frequency` is not `nil` and not `isExact`, the times are approximate: show "every 5 min" instead.
 
 **How do I draw a trip on a map?**
 Import `LocomoSwiftMapKit`, then use `index.mapPolyline(forShape:)` in a SwiftUI `Map`, or `index.polyline(forShape:)` with `MKMapView`. The shape is `trip.shapeID`; many railways do not publish shapes, so [draw lines between the stops](Sources/LocomoSwiftMapKit/LocomoSwiftMapKit.docc/LocomoSwiftMapKit.md#feeds-without-shapes) in that case.
