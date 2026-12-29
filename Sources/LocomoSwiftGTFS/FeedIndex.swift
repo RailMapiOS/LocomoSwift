@@ -26,6 +26,7 @@ public struct FeedIndex: Sendable {
     private let shapePoints: [ShapePoint]
     private let serviceCalendars: ServiceCalendars
     private let calendarDates: CalendarDates
+    private let frequencies: [LSID: [Frequency]]
     /// The time zone of stop times. All the agencies of a feed share it.
     package let timeZone: TimeZone
 
@@ -43,6 +44,8 @@ public struct FeedIndex: Sendable {
         shapePoints = feed.shapes.points
         serviceCalendars = feed.serviceCalendars
         calendarDates = feed.calendarDates
+        frequencies = Dictionary(grouping: feed.frequencies, by: \.tripID)
+            .mapValues { $0.sorted { $0.startTime < $1.startTime } }
         timeZone = feed.agency?.timeZone ?? TimeZone(secondsFromGMT: 0)!
         stopTimesByTrip = Self.runs(in: stopTimes, \.tripID)
         stopTimesByStop = Self.runs(in: stopTimes, \.stopID)
@@ -54,9 +57,16 @@ public struct FeedIndex: Sendable {
     public func trip(_ id: LSID) -> Trip? { trips[id] }
 
     /// The stop times of a trip, in travel order.
+    ///
+    /// If the trip has ``frequencies(forTrip:)``, they are only a model of its
+    /// runs.
     public func stopTimes(forTrip id: LSID) -> [StopTime] {
         Self.rows(stopTimesByTrip[id], of: stopTimes).sorted { $0.stopSequenceNumber < $1.stopSequenceNumber }
     }
+
+    /// The periods when a trip runs again and again, sorted by time. Empty for
+    /// most trips, which run once a day.
+    public func frequencies(forTrip id: LSID) -> [Frequency] { frequencies[id] ?? [] }
 
     /// Every stop time at a stop, whatever the day, in feed order.
     ///

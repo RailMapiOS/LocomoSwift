@@ -49,14 +49,13 @@ public struct LiveFeedIndex: Sendable {
     /// of the schedule.
     public let unmatchedUpdates: [RealtimeTripUpdate]
 
-    private struct TripDay: Hashable {
-        let tripID: LSID
-        let day: ServiceDate
-    }
-
-    private let updates: [TripDay: RealtimeTripUpdate]
+    private let updates: [TripRun: RealtimeTripUpdate]
     /// The trips that serve a stop they were not scheduled at.
-    private let unscheduledTrips: [LSID: Set<TripDay>]
+    private let unscheduledTrips: [LSID: Set<TripRun>]
+    /// For trips that run at a frequency: the runs that leave at another time
+    /// than expected, and the expected ones that they stand for.
+    private let extraRuns: [TripRun: [TripRun]]
+    private let replacedRuns: Set<TripRun>
 
     // MARK: Lookups
 
@@ -68,19 +67,23 @@ public struct LiveFeedIndex: Sendable {
     /// Trips past midnight belong to the service of the day before: at 1 AM,
     /// look at both days. Stations often have one stop per platform: look at
     /// each of them.
+    ///
+    /// A trip that runs at a frequency has one departure for each run.
     public func departures(atStop id: LSID, on day: ServiceDate) -> [LiveStopTime] {
         let services = index.activeServices(on: day)
-        let scheduled = Set(index.stopTimes(atStop: id).map { TripDay(tripID: $0.tripID, day: day) })
+        let scheduled = Set(Set(index.stopTimes(atStop: id).map(\.tripID)).flatMap { runs(ofTrip: $0, on: day) })
         let unscheduled = (unscheduledTrips[id] ?? []).filter { $0.day == day }
 
-        let start = day.start(in: index.timeZone)
+        let dayStart = day.start(in: index.timeZone)
         var departures: [LiveStopTime] = []
         for trip in scheduled.union(unscheduled) {
             guard updates[trip] != nil else {
                 // Most trips have no update: read only the rows of this stop.
                 guard let details = index.trip(trip.tripID), services.contains(details.serviceID) else { continue }
-                for row in index.stopTimes(forTrip: trip.tripID).dropLast() where row.stopID == id {
-                    departures.append(LiveStopTime(row, of: details, on: day, startingAt: start))
+                let rows = index.stopTimes(forTrip: trip.tripID)
+                let start = trip.startTime == nil ? dayStart : trip.start(rows, in: index.timeZone)
+                for row in rows.dropLast() where row.stopID == id {
+                    departures.append(LiveStopTime(row, of: details, trip, startingAt: start))
                 }
                 continue
             }
@@ -101,11 +104,25 @@ public struct LiveFeedIndex: Sendable {
 
     /// The stops of a trip, in travel order, or an empty array if the trip does
     /// not run that day.
-    public func stopTimes(forTrip id: LSID, on day: ServiceDate) -> [LiveStopTime] {
-        stopTimes(of: TripDay(tripID: id, day: day), services: index.activeServices(on: day))
+    ///
+    /// For a trip that runs at a frequency, `startTime` tells which run to choose:
+    /// see ``LiveStopTime/ID-swift.struct/startTime``. By default, it is the first
+    /// one of the day.
+    public func stopTimes(forTrip id: LSID, on day: ServiceDate, startingAt startTime: ServiceTime? = nil) -> [LiveStopTime] {
+        let runs = runs(ofTrip: id, on: day)
+        guard let run = startTime == nil ? runs.first : runs.first(where: { $0.startTime == startTime }) else { return [] }
+        return stopTimes(of: run, services: index.activeServices(on: day))
     }
 
-    private func stopTimes(of key: TripDay, services: Set<LSID>) -> [LiveStopTime] {
+    /// The runs of a trip, sorted by time, whether its service is active or not.
+    private func runs(ofTrip id: LSID, on day: ServiceDate) -> [TripRun] {
+        let expected = index.runs(ofTrip: id, on: day)
+        guard let extra = extraRuns[TripRun(tripID: id, day: day)] else { return expected }
+        return (expected.filter { !replacedRuns.contains($0) } + extra)
+            .sorted { ($0.startTime?.seconds ?? 0) < ($1.startTime?.seconds ?? 0) }
+    }
+
+    private func stopTimes(of key: TripRun, services: Set<LSID>) -> [LiveStopTime] {
         let update = updates[key], trip = index.trip(key.tripID)
         if let update {
             if update.trip.scheduleRelationship == .deleted { return [] }
@@ -116,7 +133,7 @@ public struct LiveFeedIndex: Sendable {
 
         let rows = index.stopTimes(forTrip: key.tripID)
         let matches = Self.match(update?.stopTimeUpdates ?? [], to: rows)
-        let start = key.day.start(in: index.timeZone)
+        let start = key.start(rows, in: index.timeZone)
         let isCanceled = update?.trip.scheduleRelationship == .canceled
         // The delay of the trip applies until a stop has its own.
         var delay = update?.delay.map(TimeInterval.init)
@@ -133,7 +150,7 @@ public struct LiveFeedIndex: Sendable {
         }
 
         return zip(rows, matches).map { row, match in
-            var stop = LiveStopTime(row, of: trip, on: key.day, startingAt: start, update)
+            var stop = LiveStopTime(row, of: trip, key, startingAt: start, update)
             stop.stopID = match?.servedStopID ?? row.stopID
             switch match?.scheduleRelationship {
             case _ where isCanceled: stop.status = .canceled
@@ -148,16 +165,19 @@ public struct LiveFeedIndex: Sendable {
     }
 
     /// The stops of a trip that does not follow the schedule.
-    private static func ownStopTimes(of update: RealtimeTripUpdate, _ key: TripDay, _ trip: Trip?) -> [LiveStopTime] {
+    private static func ownStopTimes(of update: RealtimeTripUpdate, _ key: TripRun, _ trip: Trip?) -> [LiveStopTime] {
         let isReplacement = update.trip.scheduleRelationship == .replacement
         return update.stopTimeUpdates.enumerated().compactMap { position, stop in
             guard let stopID = stop.servedStopID else { return nil }
             let arrival = stop.arrival ?? stop.departure, departure = stop.departure ?? stop.arrival
             let isSkipped = stop.scheduleRelationship == .skipped
             return LiveStopTime(
-                id: .init(tripID: key.tripID, day: key.day, stopSequenceNumber: stop.stopSequence.map(UInt.init) ?? UInt(position)),
+                id: .init(
+                    tripID: key.tripID, day: key.day, startTime: key.startTime,
+                    stopSequenceNumber: stop.stopSequence.map(UInt.init) ?? UInt(position)
+                ),
                 stopID: stopID, status: isSkipped ? .skipped : isReplacement ? .scheduled : .added,
-                trip: trip, stopTime: nil,
+                trip: trip, stopTime: nil, frequency: key.frequency,
                 scheduledArrival: arrival?.ownScheduledTime, scheduledDeparture: departure?.ownScheduledTime,
                 estimatedArrival: isSkipped ? nil : arrival?.knownTime,
                 estimatedDeparture: isSkipped ? nil : departure?.knownTime, update: update
@@ -169,8 +189,9 @@ public struct LiveFeedIndex: Sendable {
 
     fileprivate init(_ index: FeedIndex, _ updates: [RealtimeTripUpdate], at date: Date) {
         var finder = TripFinder(index, updates, at: date)
-        var byTrip: [TripDay: RealtimeTripUpdate] = [:]
-        var unscheduled: [LSID: Set<TripDay>] = [:]
+        var byTrip: [TripRun: RealtimeTripUpdate] = [:]
+        var unscheduled: [LSID: Set<TripRun>] = [:]
+        var extra: [TripRun: [TripRun]] = [:]
         var unmatched: [RealtimeTripUpdate] = []
 
         for update in updates {
@@ -180,12 +201,14 @@ public struct LiveFeedIndex: Sendable {
             let matches = Self.match(update.stopTimeUpdates, to: rows)
             let isOwn = update.replacesSchedule(of: trip)
             guard let tripID, trip != nil || isOwn,
-                  let day = finder.day(of: update, trip, rows, matches)
+                  let key = finder.run(of: update, tripID, trip, rows, matches)
             else {
                 unmatched.append(update)
                 continue
             }
-            let key = TripDay(tripID: tripID, day: day)
+            if key.startTime != nil, byTrip[key] == nil, !index.runs(ofTrip: tripID, on: key.day).contains(key) {
+                extra[TripRun(tripID: tripID, day: key.day), default: []].append(key)
+            }
             byTrip[key] = update
             if isOwn {
                 for stop in update.stopTimeUpdates { stop.servedStopID.map { _ = unscheduled[$0, default: []].insert(key) } }
@@ -198,7 +221,29 @@ public struct LiveFeedIndex: Sendable {
         self.index = index
         self.updates = byTrip
         unscheduledTrips = unscheduled
+        extraRuns = extra
+        replacedRuns = Self.runs(replacedBy: extra, in: index, except: byTrip)
         unmatchedUpdates = unmatched
+    }
+
+    /// The expected runs that the extra ones stand for: the closest ones, if no
+    /// other update is about them.
+    ///
+    /// Vehicles that run at a frequency do not leave at exact times, so they are
+    /// rarely where the schedule would have them.
+    private static func runs(
+        replacedBy extra: [TripRun: [TripRun]], in index: FeedIndex, except updates: [TripRun: RealtimeTripUpdate]
+    ) -> Set<TripRun> {
+        var replaced = Set<TripRun>()
+        for (trip, runs) in extra {
+            let expected = index.runs(ofTrip: trip.tripID, on: trip.day).filter { updates[$0] == nil }
+            for run in runs {
+                func distance(_ other: TripRun) -> Int { abs((other.startTime?.seconds ?? 0) - (run.startTime?.seconds ?? 0)) }
+                let closest = expected.filter { !replaced.contains($0) }.min { distance($0) < distance($1) }
+                if let closest, distance(closest) * 2 <= closest.frequency?.headway ?? 0 { replaced.insert(closest) }
+            }
+        }
+        return replaced
     }
 
     /// Finds the update of each row of a trip.
@@ -221,6 +266,18 @@ public struct LiveFeedIndex: Sendable {
             next = found + 1
         }
         return matches
+    }
+}
+
+extension FeedIndex {
+    /// The scheduled runs of a trip, sorted by time: one, unless it runs at a
+    /// frequency.
+    fileprivate func runs(ofTrip id: LSID, on day: ServiceDate) -> [TripRun] {
+        let frequencies = frequencies(forTrip: id)
+        guard !frequencies.isEmpty else { return [TripRun(tripID: id, day: day)] }
+        return frequencies.flatMap { frequency in
+            frequency.startTimes.map { TripRun(tripID: id, day: day, startTime: $0, frequency: frequency) }
+        }
     }
 }
 
@@ -266,12 +323,18 @@ private struct TripFinder {
         let routes = Set(starts.map(\.routeID)), days = Set(starts.map(\.day))
         for trip in index.trips.values where routes.contains(trip.routeID) {
             let activeDays = days.filter { isActive(trip, on: $0) }
-            guard !activeDays.isEmpty, let time = index.stopTimes(forTrip: trip.tripID).first?.departure else { continue }
+            guard !activeDays.isEmpty else { continue }
+            let frequencies = index.frequencies(forTrip: trip.tripID)
+            let times = frequencies.isEmpty
+                ? [index.stopTimes(forTrip: trip.tripID).first?.departure].compactMap(\.self)
+                : frequencies.flatMap(\.startTimes)
             for day in activeDays {
                 // The update may not give the direction.
                 for direction in Set([trip.direction?.rawValue, nil]) {
-                    let start = Start(routeID: trip.routeID, direction: direction, time: time, day: day)
-                    if starts.contains(start) { tripsByStart[start, default: []].append(trip.tripID) }
+                    for time in times {
+                        let start = Start(routeID: trip.routeID, direction: direction, time: time, day: day)
+                        if starts.contains(start) { tripsByStart[start, default: []].append(trip.tripID) }
+                    }
                 }
             }
         }
@@ -292,8 +355,46 @@ private struct TripFinder {
         return trips[0]
     }
 
+    /// The run of a trip that the update is about.
+    mutating func run(
+        of update: RealtimeTripUpdate, _ tripID: LSID, _ trip: Trip?, _ rows: [StopTime], _ matches: [RealtimeStopTimeUpdate?]
+    ) -> TripRun? {
+        let frequencies = index.frequencies(forTrip: tripID)
+        guard let trip, !frequencies.isEmpty else {
+            return day(of: update, trip, rows, matches).map { TripRun(tripID: tripID, day: $0) }
+        }
+        let startTime = update.trip.startTime.flatMap(ServiceTime.init)
+        let startDate = update.trip.startDate.flatMap(ServiceDate.init)
+        func run(_ day: ServiceDate, _ time: ServiceTime) -> TripRun {
+            let frequency = frequencies.last { $0.startTime <= time } ?? frequencies[0]
+            return TripRun(tripID: tripID, day: day, startTime: time, frequency: frequency)
+        }
+        if let startDate, let startTime { return run(startDate, startTime) }
+
+        // Without the time or the day, take the run closest to a prediction or,
+        // if only the day is missing, to now.
+        guard let first = rows.first?.departure ?? rows.first?.arrival else { return nil }
+        var reference = (time: date, offset: 0), hasPrediction = false
+        for (row, match) in zip(rows, matches) where match?.scheduleRelationship != .skipped {
+            guard let time = (match?.departure ?? match?.arrival)?.knownTime, let scheduled = row.departure ?? row.arrival
+            else { continue }
+            reference = (time, scheduled.seconds - first.seconds)
+            hasPrediction = true
+            break
+        }
+        guard hasPrediction || startTime != nil else { return nil }
+        let times = startTime.map { [$0] } ?? frequencies.flatMap(\.startTimes)
+        let today = ServiceDate(reference.time, in: index.timeZone)
+        let days = startDate.map { [$0] } ?? (-2...1).map(today.advanced(by:)).filter { isActive(trip, on: $0) }
+        let candidates = days.flatMap { day in
+            let start = day.start(in: index.timeZone).addingTimeInterval(TimeInterval(reference.offset))
+            return times.map { (run(day, $0), abs(start.addingTimeInterval(TimeInterval($0.seconds)).timeIntervalSince(reference.time))) }
+        }
+        return candidates.min { $0.1 < $1.1 }?.0
+    }
+
     /// The service day of the trip.
-    mutating func day(
+    private mutating func day(
         of update: RealtimeTripUpdate, _ trip: Trip?, _ rows: [StopTime], _ matches: [RealtimeStopTimeUpdate?]
     ) -> ServiceDate? {
         let text = update.trip.scheduleRelationship == .duplicated ? update.tripProperties?.startDate : nil

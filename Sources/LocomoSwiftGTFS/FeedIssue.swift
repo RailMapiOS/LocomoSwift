@@ -29,6 +29,11 @@ public struct FeedIssue: Hashable, Sendable {
         case missingFile
         /// A file is present but could not be read. It was ignored.
         case unreadableFile
+        /// A file is not one of those that LocomoSwift reads. It was ignored.
+        ///
+        /// GTFS lets producers add files of their own, so this is not a mistake
+        /// of the feed. It is listed in strict mode too.
+        case unsupportedFile
         /// A file is not valid UTF-8. Its text was converted, so accented
         /// characters may be wrong.
         case invalidEncoding
