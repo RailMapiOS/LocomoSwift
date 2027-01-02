@@ -389,6 +389,7 @@ GTFS-RT v2.0 is exposed as Swift types, except the experimental `stop` and `trip
 ## Examples
 
 - [Departure server](Examples/VaporServer): the next departures of a station with their delays, with [Vapor](https://vapor.codes)
+- [MCP server](Examples/MCPServer): lets an AI such as Claude look up stops and next departures, with the [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk)
 - [MapLibre on iOS](Examples/MapLibre-iOS): a Eurostar train on a [MapLibre](https://maplibre.org) map, in SwiftUI
 - [MapLibre on Android](Examples/MapLibre-Android): the same map in Kotlin, where LocomoSwift reads the schedule
 
