@@ -113,6 +113,19 @@ jobs:
         working-directory: Examples/VaporServer
         run: swift test
 
+  test-mcp-example:
+    name: Test (MCP example)
+    runs-on: ubuntu-latest
+    # The MCP SDK needs Swift 6.2.3 or later.
+    container: swift:6.2-jammy
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        working-directory: Examples/MCPServer
+        run: swift test
+
   test-linux-arm64:
     name: Test (Linux ARM64)
     # Native ARM runner — free for public repos, no QEMU emulation.
